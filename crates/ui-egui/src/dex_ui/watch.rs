@@ -143,7 +143,9 @@ pub fn cell_menu(app: &mut SheetApp, ui: &mut Ui) -> bool {
 pub fn review_button(app: &mut SheetApp, ui: &mut Ui) {
     let n = app.collab.watch.items.len();
     let label = if n > 0 { format!("Watched items \u{b7} {n}") } else { "Watched items".to_string() };
-    if crate::widgets::small_button(ui, crate::icons::Icon::Check, &label, "The items you watch in shared spreadsheets, with Unwatch", false).clicked() {
+    if crate::widgets::small_button(ui, crate::icons::Icon::Check, &label, "The items you watch in shared spreadsheets, with Unwatch", false)
+        .clicked()
+    {
         app.run_or_alert("watch.list", json!({"show": true}));
     }
 }
@@ -190,11 +192,7 @@ pub fn window(app: &mut SheetApp, ctx: &egui::Context) {
                     ui.label(format!("{name} \u{b7} {}", w.sheet));
                     if !w.accessible {
                         ui.label(RichText::new("no longer accessible").color(t.warning));
-                    } else if ui
-                        .small_button("Go to item")
-                        .on_hover_text("Open the spreadsheet at this item")
-                        .clicked()
-                    {
+                    } else if ui.small_button("Go to item").on_hover_text("Open the spreadsheet at this item").clicked() {
                         go = Some((w.book.clone(), w.sheet.clone(), cell.clone().unwrap_or_default()));
                     }
                     if ui.small_button("Unwatch").on_hover_text("Stop being told about this item").clicked() {

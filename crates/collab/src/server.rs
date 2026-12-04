@@ -2010,7 +2010,9 @@ impl State {
             .map(|s| s.name.clone())
             .ok_or_else(|| Error::Denied(format!("there is no sheet \"{}\"", sheet.trim())))?;
         let Some(kc) = tracker::key_column(wb, &sheet) else {
-            return Err(Error::Denied(format!("\"{sheet}\" has no Key column: set one in Data \u{203a} Tracker Column first, so an item can be followed by its key")));
+            return Err(Error::Denied(format!(
+                "\"{sheet}\" has no Key column: set one in Data \u{203a} Tracker Column first, so an item can be followed by its key"
+            )));
         };
         let wanted = watch::norm(key);
         if wanted.is_empty() {
@@ -2026,7 +2028,13 @@ impl State {
         if self.watches.of(user).len() >= watch::WATCHES_MAX {
             return Err(Error::Denied(format!("you already watch {} items, the most there can be: stop watching some first", watch::WATCHES_MAX)));
         }
-        let added = self.watches.add(watch::Entry { user: user.to_string(), book: book.to_string(), sheet: sheet.clone(), key: spelled.clone(), since: now_ms() })?;
+        let added = self.watches.add(watch::Entry {
+            user: user.to_string(),
+            book: book.to_string(),
+            sheet: sheet.clone(),
+            key: spelled.clone(),
+            since: now_ms(),
+        })?;
         log::info!("{book}: {user} watches {sheet}!{spelled}");
         Ok(if added { format!("You are watching {spelled}.") } else { format!("You already watch {spelled}.") })
     }

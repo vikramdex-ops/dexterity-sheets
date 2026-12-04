@@ -156,7 +156,15 @@ impl Store {
     /// item of the book: what to tell each watcher, with the watches moved to follow their items
     /// (a changed key, a renamed sheet) and ended for items that are gone. `can_open` says whether
     /// a watcher may still open the workbook; those who can't are left alone.
-    pub fn observe(&mut self, book: &str, old: &Workbook, new: &Workbook, patch: &WbPatch, editor: &str, can_open: &dyn Fn(&str) -> bool) -> Vec<Event> {
+    pub fn observe(
+        &mut self,
+        book: &str,
+        old: &Workbook,
+        new: &Workbook,
+        patch: &WbPatch,
+        editor: &str,
+        can_open: &dyn Fn(&str) -> bool,
+    ) -> Vec<Event> {
         let Some(entries) = self.by_book.get(book) else { return Vec::new() };
         let mut events = Vec::new();
         let mut next: Vec<Entry> = Vec::with_capacity(entries.len());
@@ -174,7 +182,13 @@ impl Store {
                         dirty.push(e.user.clone());
                     }
                     if !changes.is_empty() && e.user != editor && can_open(&e.user) {
-                        events.push(Event { user: e.user.clone(), sheet, cell: changes[0].cell.clone(), text: describe(&key, &changes), removed: false });
+                        events.push(Event {
+                            user: e.user.clone(),
+                            sheet,
+                            cell: changes[0].cell.clone(),
+                            text: describe(&key, &changes),
+                            removed: false,
+                        });
                     }
                 }
                 Outcome::Gone => {
