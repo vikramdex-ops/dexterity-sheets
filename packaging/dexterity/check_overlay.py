@@ -56,6 +56,7 @@ HOOKS = [
     ("crates/ui-egui/src/lib.rs", "pub mod dex_ui;", "Dexterity UI module"),
     ("crates/ui-egui/tests/it/main.rs", "mod dex_parity;", "UI tests of the Dexterity additions"),
     ("crates/ui-egui/tests/it/main.rs", "mod dex_suite;", "UI tests of the office-suite links and notes"),
+    ("crates/ui-egui/tests/it/main.rs", "mod dex_dexone;", "UI tests of live Dexterity One data"),
     ("crates/ui-egui/src/{tabs.rs,tabs/*.rs}", "crate::dex_ui::suite::notes_button(app, ui, &t);", "status bar: Notes (Slate or the notes pane)"),
     ("crates/ui-egui/src/{grid.rs,grid/*.rs}", "crate::dex_ui::suite::cell_menu(app, ui)", "cell menu: link to the cell, Connect, notes, Sleuth, Project Opener"),
     ("crates/ui-egui/src/{grid.rs,grid/*.rs}", "crate::dex_ui::suite::follow_link(app, target)", "links in cells to the office apps (allow-listed schemes only)"),
