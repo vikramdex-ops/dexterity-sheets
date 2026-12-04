@@ -42,7 +42,8 @@ pub(super) fn parse(name: &str, r: &Json) -> super::Result<Option<TableRule>> {
         _ => return Ok(None),
     };
     let text = |key: &str| str_param(r, key).map(str::trim).filter(|t| !t.is_empty()).map(str::to_string);
-    let table = text("table").ok_or_else(|| bad(super::ID, format!("{} needs `table`: a range with its sheet, such as Rules!A1:C400, or a table name", check.name())))?;
+    let table = text("table")
+        .ok_or_else(|| bad(super::ID, format!("{} needs `table`: a range with its sheet, such as Rules!A1:C400, or a table name", check.name())))?;
     let workbook = text("tableWorkbook");
     let (columns, table_columns) = if check == Check::AllowedCombination {
         let columns = string_list(r, "columns", "columns")?;
@@ -99,10 +100,14 @@ fn open_workbook(s: &Session, name: &str) -> Result<Arc<Workbook>, String> {
         [one] => Ok(one.wb.clone()),
         [] => {
             let opened: Vec<String> = s.documents().iter().map(|d| d.display_title()).collect();
-            let from_file = crate::io::read_file(name).map_err(|e| e.to_string()).and_then(|bytes| crate::io::open_bytes(name, &bytes).map_err(|e| e.to_string()));
+            let from_file = crate::io::read_file(name)
+                .map_err(|e| e.to_string())
+                .and_then(|bytes| crate::io::open_bytes(name, &bytes).map_err(|e| e.to_string()));
             match from_file {
                 Ok((wb, _)) => Ok(Arc::new(wb)),
-                Err(e) => Err(format!("workbook \"{name}\" is not open and could not be read as a file ({e}); open workbooks: {}", opened.join(", "))),
+                Err(e) => {
+                    Err(format!("workbook \"{name}\" is not open and could not be read as a file ({e}); open workbooks: {}", opened.join(", ")))
+                }
             }
         }
         _ => Err(format!("{} open workbooks are called \"{name}\"; give the full path", hits.len())),
@@ -138,15 +143,7 @@ fn load(s: &Session, workbook: Option<&str>, table: &str) -> Result<Loaded, Stri
             *slot = text.trim().to_string();
         }
     }
-    Ok(Loaded {
-        range: place(area),
-        data_range: place(data),
-        rows,
-        read_at: now_text(),
-        headers,
-        first_col: area.start.col,
-        cols,
-    })
+    Ok(Loaded { range: place(area), data_range: place(data), rows, read_at: now_text(), headers, first_col: area.start.col, cols })
 }
 
 /// The sheet and the range (first row = headers) a rule's `table` text names.
@@ -309,7 +306,12 @@ pub(super) fn run(sc: &mut Scan, columns: &[Column], rule: &TableRule, loaded: &
                 None => sc.issue(
                     Check::LookupEquals,
                     place,
-                    format!("no row in {} with {}={key}, so {col_name} {} cannot be compared", table.data_range, rule.table_columns[0], quoted(value)),
+                    format!(
+                        "no row in {} with {}={key}, so {col_name} {} cannot be compared",
+                        table.data_range,
+                        rule.table_columns[0],
+                        quoted(value)
+                    ),
                     "Check the key, or add it to the rules table",
                 ),
                 Some(values) if values.contains(&value) => {}

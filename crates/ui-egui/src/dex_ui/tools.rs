@@ -411,7 +411,12 @@ fn rule_json(d: &RuleDraft) -> Result<Json, String> {
         return Err("Name the table: a range such as Rules!A1:C400, or a table name".into());
     }
     let mut r = if d.lookup {
-        for (v, what) in [(&d.key, "the key column"), (&d.column, "the column to check"), (&d.table_key, "the table's key header"), (&d.table_column, "the table's value header")] {
+        for (v, what) in [
+            (&d.key, "the key column"),
+            (&d.column, "the column to check"),
+            (&d.table_key, "the table's key header"),
+            (&d.table_column, "the table's value header"),
+        ] {
             if v.trim().is_empty() {
                 return Err(format!("Choose {what}"));
             }

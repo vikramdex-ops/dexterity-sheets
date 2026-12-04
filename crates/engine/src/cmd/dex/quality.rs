@@ -1087,12 +1087,20 @@ mod tests {
             assert!(r["ruleTables"][0]["reason"].as_str().unwrap().starts_with("rule not run:"), "{table}");
             assert_eq!(r["total"], 0);
         }
-        let r = check(&mut s, json!({"rules": [{"check": "allowedCombination", "columns": ["Spec"], "table": "Rules!A1:C4", "tableWorkbook": "Missing Book"}]}));
+        let r = check(
+            &mut s,
+            json!({"rules": [{"check": "allowedCombination", "columns": ["Spec"], "table": "Rules!A1:C4", "tableWorkbook": "Missing Book"}]}),
+        );
         assert_eq!(r["ruleTables"][0]["status"], "not run");
-        let r = check(&mut s, json!({"rules": [{"check": "allowedCombination", "columns": ["Spec"], "tableColumns": ["Absent"], "table": "Rules!A1:C4"}]}));
+        let r = check(
+            &mut s,
+            json!({"rules": [{"check": "allowedCombination", "columns": ["Spec"], "tableColumns": ["Absent"], "table": "Rules!A1:C4"}]}),
+        );
         assert!(r["ruleTables"][0]["reason"].as_str().unwrap().contains("Absent"));
         // A rule that is wrong in itself is an error, not "not run".
-        assert!(s.execute("data.qualityCheck", json!({"rules": [{"check": "allowedCombination", "columns": ["Nope"], "table": "Rules!A1:C4"}]})).is_err());
+        assert!(
+            s.execute("data.qualityCheck", json!({"rules": [{"check": "allowedCombination", "columns": ["Nope"], "table": "Rules!A1:C4"}]})).is_err()
+        );
         assert!(s.execute("data.qualityCheck", json!({"rules": [{"check": "allowedCombination", "table": "Rules!A1:C4"}]})).is_err());
         assert!(s.execute("data.qualityCheck", json!({"rules": [{"check": "lookupEquals", "key": "Service", "table": "Rules!A1:E4"}]})).is_err());
     }
@@ -1122,7 +1130,8 @@ mod tests {
         s.execute("range.setValues", json!({"range": "Rules!A1", "values": rows, "parse": false})).unwrap();
         s.execute("sheet.activate", json!({"sheet": "Sheet1"})).unwrap();
         let combo = json!({"check": "allowedCombination", "columns": ["Spec", "Size"], "table": "Rules!A1:B100001"});
-        let lookup = json!({"check": "lookupEquals", "key": "Spec", "column": "Size", "table": "Rules!A1:B100001", "tableKey": "Spec", "tableColumn": "Size"});
+        let lookup =
+            json!({"check": "lookupEquals", "key": "Spec", "column": "Size", "table": "Rules!A1:B100001", "tableKey": "Spec", "tableColumn": "Size"});
         let r = check(&mut s, json!({"rules": [combo, lookup]}));
         assert_eq!(r["ruleTables"][0]["rows"], 100_000);
         assert_eq!(r["ruleTables"][0]["readAt"], r["ruleTables"][1]["readAt"], "one read serves both rules");
