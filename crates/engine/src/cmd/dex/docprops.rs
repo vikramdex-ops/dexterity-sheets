@@ -75,7 +75,7 @@ fn store(wb: &mut Workbook, xml: String) {
         return;
     }
     p.package_rels.push(PreservedRel { id: "rIdDexCustomProps".into(), rel_type: REL_TYPE.into(), target: PART.into(), external: false });
-    p.parts.push(PreservedPart { name: PART.into(), content_type: CONTENT_TYPE.into(), data, rels: Vec::new() });
+    p.parts.push(PreservedPart { name: PART.into(), content_type: CONTENT_TYPE.into(), data, rels: Vec::new(), ..Default::default() });
 }
 
 /// One `<property>` element: where it is in the text, its name, id and text value.
