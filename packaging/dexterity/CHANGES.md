@@ -9,6 +9,8 @@ its newest changes); the release notes on GitHub list every one of them with its
 
 ## Unreleased
 
+## 1.7.8 · 4 December 2026
+
 - More fixes and improvements from official GridCraft (still GridCraft 0.19.1): 53 changes, the newest below. The release notes on GitHub list them all.
 - From GridCraft: XLSX: keep an unedited embedded chart's XML on save
 - From GridCraft: i18n: add Vietnamese (vi) interface translations
