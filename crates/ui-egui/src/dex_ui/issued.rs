@@ -393,7 +393,7 @@ fn form(app: &mut SheetApp, ctx: &egui::Context) {
                 let current = shown.iter().find(|(id, _)| *id == c.version).or(shown.first()).map(|(_, t)| t.clone()).unwrap_or_default();
                 ui.horizontal(|ui| {
                     ui.label("Baseline");
-                    craft_ui::ComboBox::from_id_salt("dex_issued_version").selected_text(current).width(440.0).show_ui(ui, |ui| {
+                    egui::ComboBox::from_id_salt("dex_issued_version").selected_text(current).width(440.0).show_ui(ui, |ui| {
                         for (id, text) in &shown {
                             if ui.selectable_label(c.version == *id, text).clicked() {
                                 c.version = id.clone();
@@ -418,7 +418,7 @@ fn form(app: &mut SheetApp, ctx: &egui::Context) {
         });
         ui.horizontal(|ui| {
             ui.label("Key column");
-            craft_ui::ComboBox::from_id_salt("dex_issued_key").selected_text(if c.key.is_empty() { "Pick the key column".to_string() } else { c.key.clone() }).width(220.0).show_ui(
+            egui::ComboBox::from_id_salt("dex_issued_key").selected_text(if c.key.is_empty() { "Pick the key column".to_string() } else { c.key.clone() }).width(220.0).show_ui(
                 ui,
                 |ui| {
                     for h in &headers {
