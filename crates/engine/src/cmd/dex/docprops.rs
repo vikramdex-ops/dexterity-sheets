@@ -33,7 +33,9 @@ pub fn set(wb: &mut Workbook, name: &str, value: Option<&str>) {
     if value.is_none() && existing.is_none() {
         return;
     }
-    let mut xml = existing.unwrap_or_else(|| format!("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Properties xmlns=\"{NS}\" xmlns:vt=\"{NS_VT}\"></Properties>"));
+    let mut xml = existing.unwrap_or_else(|| {
+        format!("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Properties xmlns=\"{NS}\" xmlns:vt=\"{NS_VT}\"></Properties>")
+    });
     let props = properties(&xml);
     // Take out the property being set (every spelling of its name) ...
     let mut cut: Vec<(usize, usize)> = props.iter().filter(|p| p.name.eq_ignore_ascii_case(name)).map(|p| (p.start, p.end)).collect();

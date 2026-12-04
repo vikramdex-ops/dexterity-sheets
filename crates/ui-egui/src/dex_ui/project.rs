@@ -71,7 +71,8 @@ fn job_of_project(p: &Project) -> String {
 /// projects whose job number the path names or one of whose files or folders holds the workbook.
 /// Each number once, in the order found.
 pub fn candidates_for(path: &str, projects: &[Project]) -> Vec<Candidate> {
-    let mut out: Vec<Candidate> = engine::suggest_from_path(path).into_iter().map(|job| Candidate { job, name: String::new(), source: "path" }).collect();
+    let mut out: Vec<Candidate> =
+        engine::suggest_from_path(path).into_iter().map(|job| Candidate { job, name: String::new(), source: "path" }).collect();
     for p in projects {
         let named = !p.job_number.trim().is_empty() && has_token(path, &p.job_number);
         if !(named || p.paths.iter().any(|ip| inside(path, ip))) {
@@ -135,7 +136,9 @@ fn mirror(app: &mut SheetApp, job: &str) {
 pub fn on_books(app: &mut SheetApp) {
     let docs: Vec<(u64, String)> = app.collab.docs.iter().map(|d| (d.doc_uid, d.book.id.clone())).collect();
     for (uid, book) in docs {
-        let Some(job) = app.session.document_index(uid).and_then(|i| app.session.documents().get(i)).and_then(|d| engine::job_of(&d.wb)) else { continue };
+        let Some(job) = app.session.document_index(uid).and_then(|i| app.session.documents().get(i)).and_then(|d| engine::job_of(&d.wb)) else {
+            continue;
+        };
         let known = app.collab.books.iter().find(|b| b.id == book).map(|b| b.project.clone());
         let Some(known) = known else { continue };
         if known.is_empty() && app.collab.project.sent.get(&book) != Some(&job) && app.collab.signed_in() {
