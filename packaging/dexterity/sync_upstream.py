@@ -780,7 +780,11 @@ def resume(park):
         head = recorded_upstream()
         if not head:
             return output(status="blocked", reason=f"nothing to continue: no {STATE}, no open merge and no {RECORD}")
-        state = {"upstream": head, "previous": head, "main": git("rev-parse", "HEAD"), "subject": git("log", "-1", "--format=%s", head)}
+        # `previous` is the upstream commit main was last synced with, not `head`: the overlay
+        # ledger diffs it against main, and with `head` every upstream change since the last sync
+        # reads as a Dexterity line the merge dropped (1.7.8 candidate, 4 Dec 2026).
+        previous = recorded_upstream("refs/remotes/origin/main") or head
+        state = {"upstream": head, "previous": previous, "main": git("rev-parse", "HEAD"), "subject": git("log", "-1", "--format=%s", head)}
     state["resumed"] = True
     state.pop("unresolved", None)
     state.pop("details", None)
