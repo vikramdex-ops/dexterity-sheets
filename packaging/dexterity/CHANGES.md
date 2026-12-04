@@ -10,6 +10,19 @@ its newest changes); the release notes on GitHub list every one of them with its
 ## Unreleased
 
 - **Morning digest of overdue items, with Nudge:** in Notifications › Settings › Morning digest you can ask for one notice each morning (default 09:30 on the office server's clock, which is not necessarily this PC's) listing what is overdue: assigned cells in spreadsheets you created or assigned from, and overdue items found by the automation rules of spreadsheets you created, grouped by person with Go to cell on each. Nothing overdue means no notice. **Nudge** next to a person opens Dexterity Connect's share dialog with their list; nothing is sent until you press Share there, and Nudge is greyed out, with the reason, when Dexterity Connect is not installed.
+
+## 1.7.8 · 4 December 2026
+
+- More fixes and improvements from official GridCraft (still GridCraft 0.19.1): 53 changes, the newest below. The release notes on GitHub list them all.
+- From GridCraft: XLSX: keep an unedited embedded chart's XML on save
+- From GridCraft: i18n: add Vietnamese (vi) interface translations
+- From GridCraft: cargo xtask bench: calculation benchmarks on fixed in-code workbooks
+- From GridCraft: Tables never hold merged cells, which Excel removes the table for on open
+- From GridCraft: i18n: Paste Special's Add and Text to Columns' Comma get their own keys
+- From GridCraft: Make HYPERLINK formula cells behave as clickable links
+- From GridCraft: Print: Print Selection in File > Print > Settings, several selected areas print one after the other
+- From GridCraft: Cap text at 32,767 characters like Excel
+
 ## 1.7.7 · 24 November 2026
 
 - More fixes and improvements from official GridCraft (still GridCraft 0.19.1): 7 changes, the newest below. The release notes on GitHub list them all.
