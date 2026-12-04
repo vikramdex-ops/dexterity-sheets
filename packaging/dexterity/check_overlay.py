@@ -117,6 +117,9 @@ HOOKS = [
 FORBIDDEN = [
     ("packaging/windows/package.ps1", "check-install-policy.ps1') -MsiPath", "GridCraft's install-identity check (fails on our installer)"),
     ("crates/ui-egui/src/credits.rs", "ui.hyperlink_to(c.name(", "contributor names as web links (an internal LAN tool opens no websites; reapply_overlay.py makes them plain text)"),
+    # Our executable is DexteritySheets.exe: gridcraft.exe in these stops the installer build after
+    # its 30-minute compile (1.7.8). reapply_overlay.py (EXE_NAMED) renames it on every sync.
+    *[(p, "gridcraft.exe", "upstream's executable name (ours is DexteritySheets.exe)") for p in ("packaging/windows/package.ps1", "packaging/windows/gridcraft.wxs", "packaging/windows/test-desktop-shortcut.ps1")],
 ]
 
 

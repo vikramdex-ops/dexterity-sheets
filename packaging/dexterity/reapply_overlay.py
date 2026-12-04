@@ -14,6 +14,9 @@ import sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 problems = []
+# Files the Dexterity release build runs that name the app's executable: gridcraft.exe in them
+# becomes DexteritySheets.exe (end of this file); check_overlay.py refuses it in the same files.
+EXE_NAMED = ("packaging/windows/package.ps1", "packaging/windows/gridcraft.wxs", "packaging/windows/test-desktop-shortcut.ps1")
 
 
 def read(path):
@@ -856,6 +859,17 @@ if "let bom = |s: &str|" not in s and "bom(CUT_LIST)" in s:
         1,
     )
 write(io_tests, s)
+
+# ---- Windows packaging: the app's executable is DexteritySheets.exe ----------------------------
+# A new upstream line naming gridcraft.exe (the nightly-identity check in package.ps1) failed the
+# 1.7.8 installer build after its 30-minute compile. The CLI keeps its name, gridcraft-cli.exe,
+# which this pattern does not match.
+for path in EXE_NAMED:
+    if os.path.exists(os.path.join(ROOT, path)):
+        s = read(path)
+        n = re.sub(r"(?<![\w-])gridcraft\.exe", "DexteritySheets.exe", s)
+        if n != s:
+            write(path, n)
 
 for p in problems:
     print("REAPPLY:", p)
