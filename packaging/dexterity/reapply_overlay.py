@@ -422,6 +422,13 @@ insert(
 )
 insert(
     f"{UI}/ribbon/data.rs",
+    "crate::dex_ui::dexone::get_data_buttons(app, ui);",
+    '    sep(ui);\n    ui.vertical(|ui| {\n        let __k = small_button(ui, Icon::SortAsc, "", "Sort A to Z", false);',
+    "    crate::dex_ui::dexone::get_data_buttons(app, ui);\n",
+    after=False,
+)
+insert(
+    f"{UI}/ribbon/data.rs",
     "crate::dex_ui::outline_buttons(app, ui);",
     '            app.open_dialog("outlineSettings", json!({}));\n        }\n    });\n',
     "    crate::dex_ui::outline_buttons(app, ui);\n",

@@ -9,6 +9,7 @@ its newest changes); the release notes on GitHub list every one of them with its
 
 ## Unreleased
 
+- **Data › From Dexterity One** puts a Dexterity One dataset (line list, MDR, client document register, hold, RDB and TQ registers, tracksheet, hours) in a read-only table on its own sheet, with a note "From Dexterity One · P12513 line list · time · Refresh". Pick the project (the workbook's project is chosen first) and the dataset; you use your own Dexterity One token (made in Dexterity One › Account, kept on your PC for your Windows account, never in the workbook), so you see exactly what you may see there. The table is locked; columns you add to its right stay beside the same line or document when you refresh, even after Dexterity One adds or removes lines. It refreshes when the workbook opens (a setting) and with Refresh. When Dexterity One cannot be reached the last copy stays and the status bar says when it is from.
 - File › Info shows the workbook's **Project** (its job number). It suggests the number from the folder the file is in, and from Project Opener, but sets nothing until you press Confirm; with two numbers it lists both and chooses neither. The tag is saved in the file (Excel shows it as the custom property Project), appears in the status bar, and the office server keeps a copy so other features can list the workbooks of one project.
 
 ## 1.7.7 · 24 November 2026

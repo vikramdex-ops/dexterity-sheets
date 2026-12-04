@@ -16,6 +16,7 @@ use crate::outline;
 
 mod compare;
 mod diagnostics;
+pub mod dexone;
 pub mod docprops;
 pub mod project;
 mod quality;
@@ -250,6 +251,7 @@ pub fn specs() -> Vec<CommandSpec> {
     v.extend(diagnostics::specs());
     v.extend(quality::specs());
     v.extend(project::specs());
+    v.extend(dexone::specs());
     v
 }
 

@@ -111,7 +111,7 @@ pub fn load_or_create(path: &Path) -> Result<(DeviceKey, Protection)> {
 /// Protects (`seal`) or unprotects bytes with DPAPI for the current Windows user, through
 /// PowerShell. The bytes go through standard input, never the command line.
 #[cfg(windows)]
-fn dpapi(bytes: &[u8], seal: bool) -> Result<Vec<u8>> {
+pub(crate) fn dpapi(bytes: &[u8], seal: bool) -> Result<Vec<u8>> {
     use std::io::Write;
     use std::os::windows::process::CommandExt;
     use std::process::{Command, Stdio};
@@ -144,7 +144,7 @@ fn dpapi(bytes: &[u8], seal: bool) -> Result<Vec<u8>> {
 }
 
 #[cfg(not(windows))]
-fn dpapi(_bytes: &[u8], _seal: bool) -> Result<Vec<u8>> {
+pub(crate) fn dpapi(_bytes: &[u8], _seal: bool) -> Result<Vec<u8>> {
     Err(Error::Protocol("Windows data protection exists only on Windows".into()))
 }
 

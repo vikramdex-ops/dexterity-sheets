@@ -71,6 +71,7 @@ HOOKS = [
     ("crates/ui-egui/src/{ribbon.rs,ribbon/*.rs}", "crate::dex_ui::remove_arrows_button(app, ui);", "Formulas: Remove Arrows menu"),
     ("crates/ui-egui/src/{ribbon.rs,ribbon/*.rs}", '"data.clearValidationCircles"', "Data Validation menu: Clear Validation Circles"),
     ("crates/ui-egui/src/{ribbon.rs,ribbon/*.rs}", "crate::dex_ui::outline_buttons(app, ui);", "Data: Auto Outline and Clear Outline"),
+    ("crates/ui-egui/src/{ribbon.rs,ribbon/*.rs}", "crate::dex_ui::dexone::get_data_buttons(app, ui);", "Data: From Dexterity One and Refresh next to Get Data"),
     ("crates/ui-egui/src/{ribbon.rs,ribbon/*.rs}", "crate::dex_ui::focus_cell_button(app, ui);", "View: Focus Cell"),
     # Highlight Row/Column (crates/ui-egui/src/dex_ui/highlight.rs): one setting, painted by us.
     ("crates/ui-egui/src/{grid.rs,grid/*.rs}", "crate::dex_ui::highlight::upstream_row(app, sel.active.row)", "GridCraft's own row band gives way to Highlight Row/Column (no band painted twice)"),
