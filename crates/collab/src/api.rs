@@ -11,6 +11,12 @@
 //! | `GET /api/v1/people/{user}/assigned` | `[{book, sheet, cell, title, status, due, link}]` |
 //! | `GET /api/v1/people/{user}/mentions?since=<ISO 8601 or ms>` | `[{book, sheet, cell, from, text, at, link}]` |
 //! | `GET /api/v1/books` | `[{id, name, sharer, online: [user], link}]` |
+//! | `GET /api/v1/trackers?project=<job>` | `{project, at, books: [{id, name, link, sharer, lastChange, statusColumns: [{sheet, column, counts: {value: n}}], overdue, qc: {at, profile, findings}\|null}], restricted}` |
+//!
+//! `/trackers` is what Dexterity One's roll-up reads. It lists the shared workbooks tagged with
+//! the project, counted from the server's copy at `at` (ms since 1970); a workbook limited to
+//! named people is not named, only counted in `restricted`; no cell value leaves except the count
+//! of each status value. `400` without `project`.
 //!
 //! `{user}` is `DOMAIN\user`, URL-encoded (`dex%5Cpriya`), matched without regard to case. `401`
 //! for a missing or refused token, `404` for any other path. The request is read with hard
@@ -210,6 +216,10 @@ pub fn answer(server: &Server, req: &Request) -> (u16, Value) {
     match segs.as_slice() {
         ["", "api", "v1", "health"] => (200, json!({"name": server.name(), "version": crate::APP_VERSION.trim()})),
         ["", "api", "v1", "books"] => (200, Value::Array(server.api_books().into_iter().take(ROWS_MAX).collect())),
+        ["", "api", "v1", "trackers"] => match query_value(&req.query, "project").map(|p| p.trim().to_string()) {
+            Some(p) if !p.is_empty() && p.len() <= 100 => (200, server.api_trackers(&p, ROWS_MAX)),
+            _ => (400, json!({"error": "project (a job number such as P12513) is needed"})),
+        },
         ["", "api", "v1", "people", who, what @ ("assigned" | "mentions")] => {
             let Some(user) = percent_decode(who).map(|u| identity::account_key(u.trim())).filter(|u| !u.is_empty() && u.len() <= 300) else {
                 return (404, json!({"error": "not found"}));
