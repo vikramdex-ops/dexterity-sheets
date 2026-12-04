@@ -163,7 +163,12 @@ fn digest_notice() -> gridcraft_collab::proto::Notice {
         by: "Overdue digest".into(),
         text: "3 overdue item(s) for 2 people".into(),
         groups: vec![
-            DigestGroup { user: r"dds\anita".into(), display: "Anita Rao".into(), total: 2, items: vec![item("B4", "2026-11-01"), item("B9", "2026-11-05")] },
+            DigestGroup {
+                user: r"dds\anita".into(),
+                display: "Anita Rao".into(),
+                total: 2,
+                items: vec![item("B4", "2026-11-01"), item("B9", "2026-11-05")],
+            },
             DigestGroup { user: r"dds\rahul".into(), display: "Rahul".into(), total: 1, items: vec![item("C2", "2026-11-03")] },
         ],
         ..Default::default()

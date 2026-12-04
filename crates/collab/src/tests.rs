@@ -1840,8 +1840,11 @@ fn the_digest_lists_what_automation_finds_overdue_in_a_workbook_the_person_creat
     let a = lab.connect("usera");
     let mut s = Session::new();
     s.new_workbook();
-    s.execute("range.setValues", json!({"range": "A1", "values": [["Task", "Due", "Status"], ["Pipe rack", 40000, "Open"], ["Valves", 90000, "Open"]]}))
-        .expect("values");
+    s.execute(
+        "range.setValues",
+        json!({"range": "A1", "values": [["Task", "Due", "Status"], ["Pipe rack", 40000, "Open"], ["Valves", 90000, "Open"]]}),
+    )
+    .expect("values");
     share(&a, "Tracker", &wb(&s));
     let id = Replica::opened(&a).sd.book.id.clone();
     let rule = crate::proto::Rule {
