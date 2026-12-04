@@ -243,7 +243,7 @@ fn form(app: &mut SheetApp, ctx: &egui::Context) {
             ui.label("Report type");
             ui.horizontal(|ui| {
                 ui.add(egui::TextEdit::singleline(&mut c.report_type).hint_text("e.g. PDS line list").desired_width(250.0));
-                craft_ui::ComboBox::from_id_salt("dex_xc_saved").selected_text("Saved…").show_ui(ui, |ui| {
+                egui::ComboBox::from_id_salt("dex_xc_saved").selected_text("Saved…").show_ui(ui, |ui| {
                     for t in &saved {
                         if ui.selectable_label(c.report_type == *t, t).clicked() {
                             c.report_type = t.clone();
@@ -291,7 +291,7 @@ fn form(app: &mut SheetApp, ctx: &egui::Context) {
                         }
                         ui.label(l.as_str());
                         let shown = if rt.is_empty() { NOT_COMPARED.to_string() } else { rt.clone() };
-                        craft_ui::ComboBox::from_id_salt(("dex_xc_pair", i)).selected_text(shown).width(260.0).show_ui(ui, |ui| {
+                        egui::ComboBox::from_id_salt(("dex_xc_pair", i)).selected_text(shown).width(260.0).show_ui(ui, |ui| {
                             if ui.selectable_label(rt.is_empty(), NOT_COMPARED).clicked() {
                                 rt.clear();
                             }
@@ -346,7 +346,7 @@ fn headers_of(r: &Json, side: &str) -> Vec<String> {
 }
 
 fn pick(ui: &mut Ui, id: &str, items: &[String], value: &mut String) {
-    craft_ui::ComboBox::from_id_salt(id).selected_text(value.clone()).width(180.0).show_ui(ui, |ui| {
+    egui::ComboBox::from_id_salt(id).selected_text(value.clone()).width(180.0).show_ui(ui, |ui| {
         for h in items {
             if ui.selectable_label(value == h, h).clicked() {
                 *value = h.clone();
