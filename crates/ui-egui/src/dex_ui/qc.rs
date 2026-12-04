@@ -332,24 +332,21 @@ pub fn picker(app: &mut SheetApp, ui: &mut Ui, shown: &Json) -> Option<String> {
     let mut pick: Option<String> = None;
     ui.horizontal(|ui| {
         ui.label("Profile");
-        craft_ui::ComboBox::from_id_salt("dex_qc_profile").selected_text(current.clone().unwrap_or_else(|| "Standard checks".into())).show_ui(
-            ui,
-            |ui| {
-                if ui.selectable_label(current.is_none(), "Standard checks").clicked() {
-                    pick = Some(String::new());
+        egui::ComboBox::from_id_salt("dex_qc_profile").selected_text(current.clone().unwrap_or_else(|| "Standard checks".into())).show_ui(ui, |ui| {
+            if ui.selectable_label(current.is_none(), "Standard checks").clicked() {
+                pick = Some(String::new());
+            }
+            for m in read_personal(app.collab.qc.personal_dir()) {
+                if ui.selectable_label(current.as_deref() == Some(m.name.as_str()), format!("{} (mine)", m.name)).clicked() {
+                    pick = Some(m.name);
                 }
-                for m in read_personal(app.collab.qc.personal_dir()) {
-                    if ui.selectable_label(current.as_deref() == Some(m.name.as_str()), format!("{} (mine)", m.name)).clicked() {
-                        pick = Some(m.name);
-                    }
+            }
+            for o in &app.collab.qc.office {
+                if ui.selectable_label(current.as_deref() == Some(o.name.as_str()), format!("{} (office)", o.name)).clicked() {
+                    pick = Some(o.name.clone());
                 }
-                for o in &app.collab.qc.office {
-                    if ui.selectable_label(current.as_deref() == Some(o.name.as_str()), format!("{} (office)", o.name)).clicked() {
-                        pick = Some(o.name.clone());
-                    }
-                }
-            },
-        );
+            }
+        });
         if ui.button("Manage profiles…").clicked() {
             app.collab.qc.window = true;
         }
