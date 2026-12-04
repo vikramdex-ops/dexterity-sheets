@@ -651,6 +651,7 @@ fn info(app: &mut SheetApp, ui: &mut Ui, bs: &mut Backstage) {
             dim(ui, lang.tr(text));
         });
     });
+    crate::dex_ui::project::info_row(app, ui);
     ui.add_space(22.0);
     section(ui, lang, "Properties");
     egui::Grid::new("backstage_props").num_columns(2).spacing(vec2(18.0, 8.0)).show(ui, |ui| {

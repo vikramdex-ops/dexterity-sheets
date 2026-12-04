@@ -29,6 +29,7 @@ mod contextual_ribbon_tab;
 mod control_timeout;
 mod dex_features;
 mod dex_parity;
+mod dex_project;
 mod dex_suite;
 mod dialog_button_row;
 mod dialog_confirm;

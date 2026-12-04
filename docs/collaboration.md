@@ -43,6 +43,9 @@ on its own, as their Windows account: nobody creates an account or types a passw
 - **Versions.** The server keeps a version every hour while a workbook is being edited, whenever
   someone presses Save, on request (Review › Versions › Keep version), and before any restore.
   Any version can be opened as a separate copy or restored for everyone.
+- **Projects.** A workbook can carry a project (job number, File › Info). The server keeps it in
+  the shared workbook's metadata and can list the shared workbooks of one project; a change of the
+  tag is recorded in the Edit History as a change to the whole workbook (the last one saved wins).
 - **Undo is yours.** Undo takes back your own edits, never someone else's.
 - **The status bar says where your edits are.** *Shared · saved on the server* only once the server has
   written every edit of yours to its disk; *saving N edit(s)* while they are on their way; *Offline · N
