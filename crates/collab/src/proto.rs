@@ -113,6 +113,17 @@ pub enum ClientMsg {
         book: String,
         name: String,
     },
+    /// Records the workbook's project tag (job number; empty clears it) in the server's copy of
+    /// its metadata. Anyone who may edit the workbook; the last writer wins and it is logged in
+    /// the workbook's edit history.
+    SetProject {
+        book: String,
+        project: String,
+    },
+    /// The workbooks the person may open that are tagged with this project (reply: `ProjectBooks`).
+    BooksForProject {
+        project: String,
+    },
     /// A shared workbook's automation rules.
     GetRules {
         book: String,
@@ -442,6 +453,9 @@ pub struct BookInfo {
     /// What the person this list is for may do: `editor` or `viewer`.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub permission: String,
+    /// The project (job number) the workbook is tagged with, as the workbook's own property says.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub project: String,
 }
 
 /// Who may open a shared workbook. Its creator and administrators always may, as editors.
@@ -871,6 +885,11 @@ pub enum ServerMsg {
     },
     Templates {
         templates: Vec<TemplateInfo>,
+    },
+    /// After `BooksForProject`.
+    ProjectBooks {
+        project: String,
+        books: Vec<BookInfo>,
     },
     /// Everyone on the server (after `ListPeople`, and whenever who is here changes).
     People {

@@ -12,8 +12,10 @@ use crate::patch::{self, CellData, DiffCache, WbPatch};
 use crate::proto::{BookInfo, ClientMsg, ServerMsg};
 use crate::sync::{self, SharedDoc};
 
+mod project;
 mod tracker;
 mod watch;
+mod trackers_api;
 
 fn wb(s: &Session) -> Arc<Workbook> {
     s.active().expect("doc").wb.clone()
@@ -94,6 +96,7 @@ fn book() -> BookInfo {
         source: None,
         access: Default::default(),
         permission: String::new(),
+        project: String::new(),
     }
 }
 

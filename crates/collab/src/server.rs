@@ -59,6 +59,10 @@ const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 /// Keeps notice ids apart when several are made in the same millisecond (one comment mentioning
 /// two people).
 static NOTICE_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+/// The last server-run Quality Check of a workbook, in its folder: `{at, profile, findings}`.
+const QC_FILE: &str = "qc-last.json";
+/// Most cells of one status column the read API counts.
+const STATUS_SCAN_MAX: usize = 200_000;
 /// Most changes a history query returns.
 const HISTORY_MAX: usize = 5000;
 
@@ -104,6 +108,9 @@ struct BookMeta {
     /// shared before servers did this.
     #[serde(default)]
     announced: bool,
+    /// The project (job number) the workbook is tagged with; empty when none.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    project: String,
 }
 
 struct Book {
@@ -800,6 +807,7 @@ fn book_of(m: &ClientMsg) -> Option<String> {
         ClientMsg::OpenBook { book }
         | ClientMsg::CloseBook { book }
         | ClientMsg::RenameBook { book, .. }
+        | ClientMsg::SetProject { book, .. }
         | ClientMsg::GetRules { book }
         | ClientMsg::SetRules { book, .. }
         | ClientMsg::RunRule { book, .. }
@@ -819,6 +827,9 @@ fn book_of(m: &ClientMsg) -> Option<String> {
         _ => None,
     }
 }
+
+/// The longest project (job number) text kept.
+const MAX_PROJECT: usize = 40;
 
 /// The longest typing-in-progress text relayed to others (characters).
 const MAX_DRAFT: usize = 2000;
@@ -1097,6 +1108,19 @@ impl State {
 
     fn books_for(&self, user: &str, role: Role) -> Vec<BookInfo> {
         self.metas.values().filter_map(|m| self.info_for(m, user, role)).collect()
+    }
+
+    /// The workbooks `user` may open that are tagged with `project` (job numbers compare ignoring
+    /// case and surrounding space), by name. An empty project lists none. This is what later
+    /// features ask ("books of project P12513").
+    pub fn books_for_project(&self, user: &str, role: Role, project: &str) -> Vec<BookInfo> {
+        let want = project.trim();
+        if want.is_empty() {
+            return Vec::new();
+        }
+        let mut v: Vec<BookInfo> = self.books_for(user, role).into_iter().filter(|b| b.project.trim().eq_ignore_ascii_case(want)).collect();
+        v.sort_by_key(|b| b.name.to_lowercase());
+        v
     }
 
     /// The workbook as `user` sees it in the list, or `None` when they may not open it.
@@ -1414,6 +1438,7 @@ impl State {
             source: m.source.clone().map(Box::new),
             access: m.access.clone(),
             permission: String::new(),
+            project: m.project.clone(),
         }
     }
 
@@ -1591,6 +1616,7 @@ impl State {
             access: Access::default(),
             seen: BTreeMap::new(),
             announced: true,
+            project: String::new(),
         };
         self.save_meta(&meta)?;
         self.metas.insert(id, meta.clone());
@@ -1780,6 +1806,11 @@ impl State {
             ClientMsg::OpenBook { book } => return self.on_open_book(conn, Caller { user, role, display }, book),
             ClientMsg::CloseBook { book } => return self.on_close_book(conn, Caller { user, role, display }, book),
             ClientMsg::RenameBook { book, name } => return self.on_rename_book(Caller { user, role, display }, book, name),
+            ClientMsg::SetProject { book, project } => return self.on_set_project(Caller { user, role, display }, book, project),
+            ClientMsg::BooksForProject { project } => {
+                let books = self.books_for_project(&user, role, &project);
+                self.reply(conn, &ServerMsg::ProjectBooks { project, books });
+            }
             ClientMsg::DeleteBook { book, stopped } => return self.on_delete_book(Caller { user, role, display }, book, stopped),
             ClientMsg::Patch { book, cseq, patch, base } => {
                 if let Err(e) = self.take_patch(conn, &user, &display, role, &book, cseq, patch, base) {
@@ -2333,6 +2364,40 @@ impl State {
         Ok(())
     }
 
+    /// Mirrors a workbook's project tag in its metadata (anyone who may edit it; last writer wins).
+    /// Logged in the edit history as a change that is not one cell.
+    fn on_set_project(&mut self, who: Caller, book: String, project: String) -> Result<()> {
+        let Caller { user, role, display } = who;
+        self.require(&user, role, &book, true)?;
+        let project = project.trim().to_string();
+        if project.chars().count() > MAX_PROJECT || project.chars().any(char::is_control) {
+            return Err(Error::Denied(format!("a project is a job number of at most {MAX_PROJECT} characters")));
+        }
+        let mut m = self.metas.get(&book).cloned().ok_or_else(|| Error::Denied("no such workbook".into()))?;
+        if m.project == project {
+            return Ok(());
+        }
+        let old = std::mem::replace(&mut m.project, project.clone());
+        self.save_meta(&m)?;
+        let time = now_ms();
+        if let Some(b) = self.books.get_mut(&book) {
+            b.meta.project = project.clone();
+            let change = Change { seq: b.meta.seq, time, user: user.clone(), display, sheet: String::new(), cell: String::new(), old: format!("Project: {old}"), new: format!("Project: {project}"), refused: None };
+            if let Ok(l) = serde_json::to_string(&change) {
+                let _ = writeln!(b.audit, "{l}");
+                let _ = b.audit.flush();
+            }
+        } else if let Ok(mut f) = open_log(&self.book_dir(&book).join("audit.jsonl")) {
+            let change = Change { seq: m.seq, time, user: user.clone(), display, sheet: String::new(), cell: String::new(), old: format!("Project: {old}"), new: format!("Project: {project}"), refused: None };
+            if let Ok(l) = serde_json::to_string(&change) {
+                let _ = writeln!(f, "{l}");
+            }
+        }
+        self.metas.insert(book, m);
+        self.broadcast_books();
+        Ok(())
+    }
+
     fn on_delete_book(&mut self, who: Caller, book: String, stopped: bool) -> Result<()> {
         let Caller { user, role, display } = who;
         let creator = self.metas.get(&book).map(|m| m.created_by.clone()).unwrap_or_default();
@@ -2710,6 +2775,11 @@ impl State {
                         Ok(r) => {
                             let total = r.get("total").and_then(serde_json::Value::as_u64).unwrap_or(0);
                             found.push(format!("{total} quality issue(s)"));
+                            // Kept for the read API (`/api/v1/trackers`): the last run, and no more.
+                            let run = serde_json::json!({"at": now_ms(), "profile": serde_json::Value::Null, "findings": total});
+                            if let Err(e) = write_atomic(&self.book_dir(book).join(QC_FILE), run.to_string().as_bytes()) {
+                                log::warn!("{book}: {QC_FILE}: {e}");
+                            }
                             for i in r.get("issues").and_then(serde_json::Value::as_array).into_iter().flatten().take(500) {
                                 let g = |k: &str| i.get(k).and_then(serde_json::Value::as_str).unwrap_or("").to_string();
                                 rows.push(vec!["Quality".into(), g("cell"), g("message"), g("suggestion")]);
@@ -2927,6 +2997,57 @@ impl Server {
                 serde_json::json!({"id": m.id, "name": m.name, "sharer": st.account_of(sharer), "online": online, "link": proto::link(&st.address, &m.id)})
             })
             .collect()
+    }
+
+    /// Read API: what Dexterity One's roll-up shows for one project (`GET /api/v1/trackers`). Only
+    /// shared workbooks tagged with `project` (case and surrounding space ignored; an empty
+    /// project lists none) are listed, from the server's current copy, at the time stamped as
+    /// `at`. A workbook limited to named people, or past its expiry date, is only counted in
+    /// `restricted`: the token names no person, so nobody's access can be judged. Nothing of the
+    /// cells leaves except the count of each status value. At most `limit` workbooks are listed.
+    pub fn api_trackers(&self, project: &str, limit: usize) -> serde_json::Value {
+        let mut st = lock(&self.state);
+        let at = now_ms();
+        let want = project.trim().to_string();
+        let today = chrono::Local::now().format("%Y-%m-%d").to_string();
+        let mut ids: Vec<String> = if want.is_empty() {
+            Vec::new()
+        } else {
+            st.metas.values().filter(|m| m.project.trim().eq_ignore_ascii_case(&want)).map(|m| m.id.clone()).collect()
+        };
+        ids.sort_by_key(|id| st.metas.get(id).map(|m| (m.name.to_lowercase(), m.id.clone())));
+        let mut restricted = 0usize;
+        let mut books = Vec::new();
+        for id in ids {
+            let Some(m) = st.metas.get(&id).cloned() else { continue };
+            if m.access.mode == "people" || m.access.expires.is_some_and(|t| at > t) {
+                restricted += 1;
+                continue;
+            }
+            if books.len() >= limit {
+                continue;
+            }
+            let status_columns = match st.load_book(&id) {
+                Ok(()) => st.books.get(&id).map(|b| status_counts(&b.wb)).unwrap_or_default(),
+                Err(e) => {
+                    log::warn!("{id}: trackers: {e}");
+                    Vec::new()
+                }
+            };
+            let overdue = tasks::load_assignments(&st.book_dir(&id)).iter().filter(|a| a.status != "done" && !a.due.is_empty() && a.due < today).count();
+            let qc = fs::read(st.book_dir(&id).join(QC_FILE))
+                .ok()
+                .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
+                .filter(|v| v.get("at").is_some_and(serde_json::Value::is_i64) && v.get("findings").is_some_and(serde_json::Value::is_u64))
+                .map(|v| serde_json::json!({"at": v["at"], "profile": v.get("profile").cloned().unwrap_or(serde_json::Value::Null), "findings": v["findings"]}));
+            let sharer = m.source.as_ref().map_or(m.created_by.as_str(), |s| s.user.as_str());
+            books.push(serde_json::json!({
+                "id": m.id, "name": m.name, "link": proto::link(&st.address, &m.id), "sharer": st.account_of(sharer),
+                "lastChange": if m.modified > 0 { serde_json::json!(m.modified) } else { serde_json::Value::Null },
+                "statusColumns": status_columns, "overdue": overdue, "qc": qc,
+            }));
+        }
+        serde_json::json!({"project": want, "at": at, "books": books, "restricted": restricted})
     }
 
     /// Every guarded tracker column of a shared workbook (loaded if it is not in memory).
@@ -3257,6 +3378,32 @@ fn overdue(wb: &Workbook, date_col: &str, status_col: &str, done: &str) -> Vec<(
     }
     out.sort();
     out
+}
+
+/// For each guarded Status column of the workbook: how many cells below the header hold each
+/// value (the list's spelling; a value off the list under its own text; blanks not counted).
+/// Only these counts leave the server.
+fn status_counts(wb: &Workbook) -> Vec<serde_json::Value> {
+    tracker::status_columns(wb, None)
+        .into_iter()
+        .map(|c| {
+            let mut counts: BTreeMap<String, u64> = c.values.iter().map(|v| (v.clone(), 0)).collect();
+            if let Some(sh) = wb.sheets.iter().find(|s| s.name.eq_ignore_ascii_case(&c.sheet)) {
+                for (_, cell) in sh.cells.iter().filter(|(at, _)| at.col == c.column && at.row > c.header_row).take(STATUS_SCAN_MAX) {
+                    let text = patch::value_text(&cell.value);
+                    let text = text.trim();
+                    if text.is_empty() {
+                        continue;
+                    }
+                    // Free text never leaves: a value that is not on the list is counted as "(other)".
+                    let key = c.values.iter().find(|v| v.eq_ignore_ascii_case(text)).map_or_else(|| "(other)".to_string(), Clone::clone);
+                    *counts.entry(key).or_insert(0) += 1;
+                }
+            }
+            let column = if c.header.trim().is_empty() { gridcraft_engine::core::col_to_letters(c.column) } else { c.header.trim().to_string() };
+            serde_json::json!({"sheet": c.sheet, "column": column, "counts": counts})
+        })
+        .collect()
 }
 
 /// The template library (`templates/<id>.json` beside `<id>.xlsx`), by category then name.

@@ -43,6 +43,9 @@ on its own, as their Windows account: nobody creates an account or types a passw
 - **Versions.** The server keeps a version every hour while a workbook is being edited, whenever
   someone presses Save, on request (Review › Versions › Keep version), and before any restore.
   Any version can be opened as a separate copy or restored for everyone.
+- **Projects.** A workbook can carry a project (job number, File › Info). The server keeps it in
+  the shared workbook's metadata and can list the shared workbooks of one project; a change of the
+  tag is recorded in the Edit History as a change to the whole workbook (the last one saved wins).
 - **Undo is yours.** Undo takes back your own edits, never someone else's.
 - **The status bar says where your edits are.** *Shared · saved on the server* only once the server has
   written every edit of yours to its disk; *saving N edit(s)* while they are on their way; *Offline · N
@@ -277,6 +280,7 @@ on TCP **47812** (all interfaces; the installer's firewall rule opens it for the
 | `GET /api/v1/people/{user}/assigned` | `[{book, sheet, cell, title, status, due, link}]` (`due` is `YYYY-MM-DD` or null; `status` open or done) |
 | `GET /api/v1/people/{user}/mentions?since=<ISO 8601 or ms>` | `[{book, sheet, cell, from, text, at, link}]` (`at` in ISO 8601, oldest first) |
 | `GET /api/v1/books` | `[{id, name, sharer, online: [user], link}]` |
+| `GET /api/v1/trackers?project=<job>` | `{project, at, books: [{id, name, link, sharer, lastChange, statusColumns: [{sheet, column, counts: {value: n}}], overdue, qc: {at, profile, findings} or null}], restricted}` |
 
 `{user}` is `DOMAIN\user` URL-encoded (`dex%5Cpriya`), matched without regard to case; someone the
 server doesn't know gets `[]`. `book` is the workbook's name, `from` the name the mentioning person
@@ -285,6 +289,19 @@ shows, `sharer` and `online` Windows accounts. `link` is
 workbook port). A missing or refused token gets `401`, any other path `404`, a `since` that is not
 a time `400`. Requests are read with hard limits (16 KB of headers, no body, 5 seconds), on one
 thread per connection, at most 32 at once (`503` past that); at most 500 rows per answer.
+
+**Tracker roll-up for Dexterity One.** `GET /api/v1/trackers?project=P12513` is what Dexterity One's
+project card reads. It lists the shared workbooks tagged with that project (File > Info, case and
+spaces ignored), each with: `statusColumns`, one entry per guarded Status-list column with the
+number of cells holding each allowed value (a value not on the list counts as `(other)`, blanks
+are not counted); `overdue`, the open assignments in the workbook whose due date is before today;
+`qc`, the last Quality Check a server automation rule ran on it (`at`, `profile` which is null
+today, `findings`) or null when none has run; `lastChange`, when it was last edited (ms since
+1970, or null). Counts are taken from the server's current copy and `at` stamps the moment.
+A workbook limited to named people (or past its expiry date) is **not named**: it is only counted
+in `restricted`, because a token names no person whose access could be judged. No cell value
+leaves except those counts. No `project` gets `400`; a revoked token `401`; an untagged project
+gives `books: []`. The same hard limits apply, and at most 500 workbooks are listed.
 
 **Send notices to Connect.** With the hub's address (`https://<hub>:47900`), an integration token
 from Connect (Control room › Integrations) and, for a hub with its own certificate, that

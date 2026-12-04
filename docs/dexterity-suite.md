@@ -84,6 +84,20 @@ The text names a project when it matches one of these:
 When nothing matches, or when more than one project matches, the item is not shown. Nothing is
 guessed.
 
+### Project tag
+
+File › Info › **Project** (commands `workbook.project`, `workbook.setProject {job}`) holds the
+workbook's job number. The same `workspace.json` reader suggests it: a project is a candidate when
+the workbook's file is one of its items or inside one of its folders, or when the project's job
+number is a word of the file's path. A job number such as `P12513` in the path (a `P` and four to
+six digits) is a candidate too, with or without Project Opener. Two candidates are listed and
+none is chosen; no candidate leaves it empty. A suggestion is never the tag: it becomes the tag
+only when the person presses **Confirm** (or types a number and **Change**). Moving the file to
+another project's folder changes the suggestion, not the tag. The tag is the custom document
+property `Project` (Excel: File › Info › Properties › Advanced Properties › Custom), shown in the
+status bar, and for a shared workbook the office server keeps it in the workbook's metadata
+(`workbook.booksForProject {project}` lists the shared workbooks of a project the person may open).
+
 ## What is not offered, and why
 
 - **Look up in Datum.** Datum's links name an internal component id or sector code, and the
