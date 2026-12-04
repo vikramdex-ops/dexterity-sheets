@@ -9,6 +9,8 @@ its newest changes); the release notes on GitHub list every one of them with its
 
 ## Unreleased
 
+- File › Info shows the workbook's **Project** (its job number). It suggests the number from the folder the file is in, and from Project Opener, but sets nothing until you press Confirm; with two numbers it lists both and chooses neither. The tag is saved in the file (Excel shows it as the custom property Project), appears in the status bar, and the office server keeps a copy so other features can list the workbooks of one project.
+
 ## 1.7.7 · 24 November 2026
 
 - More fixes and improvements from official GridCraft (still GridCraft 0.19.1): 7 changes, the newest below. The release notes on GitHub list them all.

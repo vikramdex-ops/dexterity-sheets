@@ -104,6 +104,9 @@ struct BookMeta {
     /// shared before servers did this.
     #[serde(default)]
     announced: bool,
+    /// The project (job number) the workbook is tagged with; empty when none.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    project: String,
 }
 
 struct Book {
@@ -796,6 +799,7 @@ fn book_of(m: &ClientMsg) -> Option<String> {
         ClientMsg::OpenBook { book }
         | ClientMsg::CloseBook { book }
         | ClientMsg::RenameBook { book, .. }
+        | ClientMsg::SetProject { book, .. }
         | ClientMsg::GetRules { book }
         | ClientMsg::SetRules { book, .. }
         | ClientMsg::RunRule { book, .. }
@@ -813,6 +817,9 @@ fn book_of(m: &ClientMsg) -> Option<String> {
         _ => None,
     }
 }
+
+/// The longest project (job number) text kept.
+const MAX_PROJECT: usize = 40;
 
 /// The longest typing-in-progress text relayed to others (characters).
 const MAX_DRAFT: usize = 2000;
@@ -1091,6 +1098,19 @@ impl State {
 
     fn books_for(&self, user: &str, role: Role) -> Vec<BookInfo> {
         self.metas.values().filter_map(|m| self.info_for(m, user, role)).collect()
+    }
+
+    /// The workbooks `user` may open that are tagged with `project` (job numbers compare ignoring
+    /// case and surrounding space), by name. An empty project lists none. This is what later
+    /// features ask ("books of project P12513").
+    pub fn books_for_project(&self, user: &str, role: Role, project: &str) -> Vec<BookInfo> {
+        let want = project.trim();
+        if want.is_empty() {
+            return Vec::new();
+        }
+        let mut v: Vec<BookInfo> = self.books_for(user, role).into_iter().filter(|b| b.project.trim().eq_ignore_ascii_case(want)).collect();
+        v.sort_by_key(|b| b.name.to_lowercase());
+        v
     }
 
     /// The workbook as `user` sees it in the list, or `None` when they may not open it.
@@ -1408,6 +1428,7 @@ impl State {
             source: m.source.clone().map(Box::new),
             access: m.access.clone(),
             permission: String::new(),
+            project: m.project.clone(),
         }
     }
 
@@ -1585,6 +1606,7 @@ impl State {
             access: Access::default(),
             seen: BTreeMap::new(),
             announced: true,
+            project: String::new(),
         };
         self.save_meta(&meta)?;
         self.metas.insert(id, meta.clone());
@@ -1774,6 +1796,11 @@ impl State {
             ClientMsg::OpenBook { book } => return self.on_open_book(conn, Caller { user, role, display }, book),
             ClientMsg::CloseBook { book } => return self.on_close_book(conn, Caller { user, role, display }, book),
             ClientMsg::RenameBook { book, name } => return self.on_rename_book(Caller { user, role, display }, book, name),
+            ClientMsg::SetProject { book, project } => return self.on_set_project(Caller { user, role, display }, book, project),
+            ClientMsg::BooksForProject { project } => {
+                let books = self.books_for_project(&user, role, &project);
+                self.reply(conn, &ServerMsg::ProjectBooks { project, books });
+            }
             ClientMsg::DeleteBook { book, stopped } => return self.on_delete_book(Caller { user, role, display }, book, stopped),
             ClientMsg::Patch { book, cseq, patch, base } => {
                 if let Err(e) = self.take_patch(conn, &user, &display, role, &book, cseq, patch, base) {
@@ -2223,6 +2250,40 @@ impl State {
         self.save_meta(&m)?;
         if let Some(b) = self.books.get_mut(&book) {
             b.meta.name = m.name.clone();
+        }
+        self.metas.insert(book, m);
+        self.broadcast_books();
+        Ok(())
+    }
+
+    /// Mirrors a workbook's project tag in its metadata (anyone who may edit it; last writer wins).
+    /// Logged in the edit history as a change that is not one cell.
+    fn on_set_project(&mut self, who: Caller, book: String, project: String) -> Result<()> {
+        let Caller { user, role, display } = who;
+        self.require(&user, role, &book, true)?;
+        let project = project.trim().to_string();
+        if project.chars().count() > MAX_PROJECT || project.chars().any(char::is_control) {
+            return Err(Error::Denied(format!("a project is a job number of at most {MAX_PROJECT} characters")));
+        }
+        let mut m = self.metas.get(&book).cloned().ok_or_else(|| Error::Denied("no such workbook".into()))?;
+        if m.project == project {
+            return Ok(());
+        }
+        let old = std::mem::replace(&mut m.project, project.clone());
+        self.save_meta(&m)?;
+        let time = now_ms();
+        if let Some(b) = self.books.get_mut(&book) {
+            b.meta.project = project.clone();
+            let change = Change { seq: b.meta.seq, time, user: user.clone(), display, sheet: String::new(), cell: String::new(), old: format!("Project: {old}"), new: format!("Project: {project}") };
+            if let Ok(l) = serde_json::to_string(&change) {
+                let _ = writeln!(b.audit, "{l}");
+                let _ = b.audit.flush();
+            }
+        } else if let Ok(mut f) = open_log(&self.book_dir(&book).join("audit.jsonl")) {
+            let change = Change { seq: m.seq, time, user: user.clone(), display, sheet: String::new(), cell: String::new(), old: format!("Project: {old}"), new: format!("Project: {project}") };
+            if let Ok(l) = serde_json::to_string(&change) {
+                let _ = writeln!(f, "{l}");
+            }
         }
         self.metas.insert(book, m);
         self.broadcast_books();

@@ -48,6 +48,7 @@ Draw tab's pen strokes, and printing to a real printer.
 | 2026-11-14 addition: Share › Share to Dexterity Connect | unit test of the link it builds (`connect_share_links_carry_the_workbook`); not driven on Windows in this change | real; shown only for a shared spreadsheet; says so when the office messenger is not installed | — |
 | 2026-11-20 addition: a teammate's typing, live in its cell (shared spreadsheets) | `lan_e2e.py` types in one window and checks the other sees each keystroke before Enter, and photographs it (`b-sees-a-typing.png`) | real: the text so far, a caret and the name tag in the person's colour; gone on Enter or Esc | — |
 | Not photographed yet: Templates, Automation rules, Recover Unsaved Work, What's New, Report a Problem, Roll Back, About's new lines | covered by their command tests and, for recovery, `recovery_e2e.py` with real app processes | — | — |
+| File › Info › Project (suggestions, Confirm, Change, Clear) and the status bar's job number | not photographed yet; driven by `crates/ui-egui/tests/it/dex_project.rs` | real; suggestions come from the file's folder and Project Opener, nothing is set until Confirm, the Change button says why it is disabled | — |
 | Server Manager dashboard: Installed versions, Releases, Feedback, System health, Feature adoption | `--shot` of each page with example files and with an empty data folder | real; each page says plainly when nothing has been reported yet; Releases editing is disabled with "Needs administrator rights." when not run as administrator | — |
 
 ## Left, with the reason
