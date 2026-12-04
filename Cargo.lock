@@ -2919,7 +2919,7 @@ dependencies = [
  "serde_json",
  "sha2 0.11.1",
  "ureq",
- "zip 3.0.0",
+ "zip",
 ]
 
 [[package]]

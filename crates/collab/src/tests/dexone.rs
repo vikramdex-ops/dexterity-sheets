@@ -211,7 +211,7 @@ fn the_token_is_never_in_the_saved_workbook() {
         let mut data = Vec::new();
         part.read_to_end(&mut data).expect("read");
         let text = String::from_utf8_lossy(&data);
-        assert!(!text.contains(ALICE) && !text.to_ascii_lowercase().contains("bearer"), "the token is in {}", part.name());
+        assert!(!text.contains(ALICE) && !text.to_ascii_lowercase().contains("bearer"), "the token is in {:?}", part.name());
         saw_connection |= text.contains("DexterityOne.");
         parts += 1;
     }
