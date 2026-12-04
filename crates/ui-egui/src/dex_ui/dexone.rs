@@ -539,7 +539,7 @@ fn token_row(ui: &mut Ui, d: &mut DexOneUi, c: &mut Clicked) {
 fn choose_row(ui: &mut Ui, d: &mut DexOneUi, connected: bool) {
     ui.label("Dataset");
     let name = dexone::DATASETS.iter().find(|x| x.0 == d.dataset).map_or("Choose", |x| x.1);
-    craft_ui::ComboBox::from_id_salt("dexone_dataset").selected_text(name).width(300.0).show_ui(ui, |ui| {
+    egui::ComboBox::from_id_salt("dexone_dataset").selected_text(name).width(300.0).show_ui(ui, |ui| {
         for (id, label, _) in dexone::DATASETS {
             ui.selectable_value(&mut d.dataset, (*id).to_string(), *label);
         }
@@ -550,7 +550,7 @@ fn choose_row(ui: &mut Ui, d: &mut DexOneUi, connected: bool) {
     ui.add_enabled_ui(connected && (needs || d.dataset == "tracksheet"), |ui| {
         let none = if needs { "Choose a project" } else { "All open projects" };
         let shown = d.projects.iter().find(|p| p.job_no == d.project).map_or_else(|| none.to_string(), |p| format!("{} {}", p.job_no, p.name));
-        craft_ui::ComboBox::from_id_salt("dexone_project").selected_text(shown).width(300.0).show_ui(ui, |ui| {
+        egui::ComboBox::from_id_salt("dexone_project").selected_text(shown).width(300.0).show_ui(ui, |ui| {
             if !needs {
                 ui.selectable_value(&mut d.project, String::new(), "All open projects");
             }
