@@ -2247,7 +2247,9 @@ pub fn versions_pane(app: &mut SheetApp, ui: &mut Ui) {
                 ui.label(RichText::new(if v.label.is_empty() { "(no label)".to_string() } else { v.label.clone() }).strong());
                 ui.label(RichText::new(format!("{} · {} · edit {}", when(v.time), app.collab.display_of(&v.user), v.seq)).color(t.text_dim).small());
                 if let Some(i) = &v.issued {
-                    ui.label(RichText::new(format!("Issued: marked by {} on {}", app.collab.display_of(&i.by), when(i.time))).color(t.accent).small());
+                    ui.label(
+                        RichText::new(format!("Issued: marked by {} on {}", app.collab.display_of(&i.by), when(i.time))).color(t.accent).small(),
+                    );
                 }
             });
         });

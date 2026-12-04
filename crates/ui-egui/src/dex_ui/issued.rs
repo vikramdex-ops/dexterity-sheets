@@ -156,7 +156,9 @@ fn changes(app: &mut SheetApp, p: &Json) -> Result<Json, String> {
     // A version on the server: fetched here, compared when it arrives.
     let wanted = match base {
         Json::String(s) if matches!(s.trim().to_lowercase().as_str(), "issued" | "newest" | "latest") => Some(String::new()),
-        Json::Object(o) if o.contains_key("version") && !o.contains_key("file") => Some(o.get("version").and_then(Json::as_str).unwrap_or("").to_string()),
+        Json::Object(o) if o.contains_key("version") && !o.contains_key("file") => {
+            Some(o.get("version").and_then(Json::as_str).unwrap_or("").to_string())
+        }
         _ => None,
     };
     if let Some(want) = wanted {
@@ -164,13 +166,9 @@ fn changes(app: &mut SheetApp, p: &Json) -> Result<Json, String> {
         if shared_book(app).is_none() {
             return Err("this workbook is not shared, so there is no issued version on the server: give `baseline` as a saved file".into());
         }
-        let v = if want.is_empty() || want.eq_ignore_ascii_case("newest") {
-            list.first()
-        } else {
-            list.iter().find(|v| v.id == want)
-        }
-        .cloned()
-        .ok_or_else(|| "no issued version of this workbook: use Mark as issued… when you issue it".to_string())?;
+        let v = if want.is_empty() || want.eq_ignore_ascii_case("newest") { list.first() } else { list.iter().find(|v| v.id == want) }
+            .cloned()
+            .ok_or_else(|| "no issued version of this workbook: use Mark as issued… when you issue it".to_string())?;
         let (book, _) = shared_book(app).ok_or("this workbook is not shared")?;
         if p.get("key").is_none_or(Json::is_null) {
             return Err("key is missing: name the key column's header (for example \"Tag No\")".into());
@@ -183,7 +181,9 @@ fn changes(app: &mut SheetApp, p: &Json) -> Result<Json, String> {
             return Err("Not connected to the office server right now: try again when it is back".into());
         }
         app.collab.tools.issued.pending = Some(Pending { version: v.id.clone(), params });
-        return Ok(json!({"pending": true, "version": v.id, "label": v.label, "note": "the issued version is being fetched; the comparison opens in the Changes Since Issue window"}));
+        return Ok(
+            json!({"pending": true, "version": v.id, "label": v.label, "note": "the issued version is being fetched; the comparison opens in the Changes Since Issue window"}),
+        );
     }
     run_compare(app, p.clone(), None)
 }
@@ -249,7 +249,10 @@ pub fn on_version(app: &mut SheetApp, version: &str, xlsx: &str) -> bool {
 fn open_form(app: &mut SheetApp) {
     let newest = issued_versions(app).first().map(|v| v.id.clone());
     let shared = shared_book(app).is_some();
-    if shared && online(app) && let Some((book, _)) = shared_book(app) {
+    if shared
+        && online(app)
+        && let Some((book, _)) = shared_book(app)
+    {
         app.collab.send(ClientMsg::Versions { book });
     }
     let c = &mut app.collab.tools.issued;
@@ -265,12 +268,26 @@ fn open_form(app: &mut SheetApp) {
 pub fn review_buttons(app: &mut SheetApp, ui: &mut Ui) {
     use crate::icons::Icon;
     use crate::widgets::small_button;
-    if small_button(ui, Icon::Duplicates, "Changes Since Issue", "Rows added, removed and changed since an issued baseline: a version marked as issued, or a saved file", false)
-        .clicked()
+    if small_button(
+        ui,
+        Icon::Duplicates,
+        "Changes Since Issue",
+        "Rows added, removed and changed since an issued baseline: a version marked as issued, or a saved file",
+        false,
+    )
+    .clicked()
     {
         app.run_or_alert("review.changesSinceIssue", json!({"show": true}));
     }
-    if small_button(ui, Icon::Book, "Mark as Issued", "Keep this shared workbook as an issued version with a label such as Rev B · IFC · 4 Dec", false).clicked() {
+    if small_button(
+        ui,
+        Icon::Book,
+        "Mark as Issued",
+        "Keep this shared workbook as an issued version with a label such as Rev B · IFC · 4 Dec",
+        false,
+    )
+    .clicked()
+    {
         app.run_or_alert("versions.markIssued", json!({"show": true}));
     }
 }
@@ -431,7 +448,10 @@ fn form(app: &mut SheetApp, ctx: &egui::Context) {
             ui.label("Fetching the issued version…");
         }
     });
-    if browse && let Some(pick) = &app.services.pick_open && let Some(path) = pick() {
+    if browse
+        && let Some(pick) = &app.services.pick_open
+        && let Some(path) = pick()
+    {
         app.collab.tools.issued.file = path;
     }
     if go {
@@ -482,12 +502,23 @@ fn results(app: &mut SheetApp, ctx: &egui::Context) {
             ui.separator();
             ui.label(RichText::new(format!("{} rows in {} changed, {} unchanged", n("changedRows"), n("changedCells"), n("unchanged"))).weak());
             let wrote = r.get("delta").is_some_and(|d| d.get("sheet").is_some());
-            if ui.add_enabled(!wrote, egui::Button::new("Write Δ copy")).on_hover_text("A copy of the sheet with a Δ column: New, Changed: <columns>, Deleted").on_disabled_hover_text("The Δ copy is already written").clicked() {
+            if ui
+                .add_enabled(!wrote, egui::Button::new("Write Δ copy"))
+                .on_hover_text("A copy of the sheet with a Δ column: New, Changed: <columns>, Deleted")
+                .on_disabled_hover_text("The Δ copy is already written")
+                .clicked()
+            {
                 delta = true;
             }
         });
         let when = if time.is_empty() { String::new() } else { format!(", {time}") };
-        ui.label(RichText::new(format!("Baseline: {label}{when}. Matched on {}. Values are compared as written; which side is right is for you to decide.", text(&r["key"], "current"))).weak());
+        ui.label(
+            RichText::new(format!(
+                "Baseline: {label}{when}. Matched on {}. Values are compared as written; which side is right is for you to decide.",
+                text(&r["key"], "current")
+            ))
+            .weak(),
+        );
         if let Some(d) = r.get("delta") {
             match d.get("sheet") {
                 Some(s) => ui.label(format!("Δ copy written to sheet {}: column {}.", s.as_str().unwrap_or(""), text(d, "deltaColumn"))),

@@ -74,7 +74,8 @@ pub fn possibly_renamed(baseline: &Table, current: &Table, diff: &KeyedDiff) -> 
     let (lrows, rrows) = (by_row(baseline), by_row(current));
     let sig = |t: &Table, row: u32, side: usize, idx: &HashMap<u32, usize>| -> Option<Vec<String>> {
         let r = t.rows.get(*idx.get(&row)?)?;
-        let v: Vec<String> = others.iter().map(|p| r.cells.get(if side == 0 { p.0 } else { p.1 }).map(|c| c.trim().to_string()).unwrap_or_default()).collect();
+        let v: Vec<String> =
+            others.iter().map(|p| r.cells.get(if side == 0 { p.0 } else { p.1 }).map(|c| c.trim().to_string()).unwrap_or_default()).collect();
         v.iter().any(|c| !c.is_empty()).then_some(v)
     };
     let mut added: HashMap<Vec<String>, Vec<usize>> = HashMap::new();
@@ -134,7 +135,10 @@ struct Run {
 /// sides and compares.
 fn prepare(s: &Session, p: &Json, id: &str) -> Result<Run> {
     if p.get("baseline").is_none_or(Json::is_null) {
-        return Err(bad(id, "give the baseline: a saved copy of this table (a path to a CSV or XLSX file, or {file, sheet?, range?}) or, in the app, an issued version of a shared workbook. Example: {\"baseline\": \"Q:\\\\Issued\\\\Rev B.xlsx\", \"key\": \"Tag No\"}"));
+        return Err(bad(
+            id,
+            "give the baseline: a saved copy of this table (a path to a CSV or XLSX file, or {file, sheet?, range?}) or, in the app, an issued version of a shared workbook. Example: {\"baseline\": \"Q:\\\\Issued\\\\Rev B.xlsx\", \"key\": \"Tag No\"}",
+        ));
     }
     let mut q = serde_json::Map::new();
     q.insert("left".into(), p["baseline"].clone());
@@ -153,11 +157,15 @@ fn prepare(s: &Session, p: &Json, id: &str) -> Result<Run> {
     }
     let q = Json::Object(q);
     if q.get("key").is_none_or(Json::is_null) {
-        return Err(bad(id, "key is missing: name the key column's header (for example \"Tag No\"), the column whose value identifies a row in both copies"));
+        return Err(bad(
+            id,
+            "key is missing: name the key column's header (for example \"Tag No\"), the column whose value identifies a row in both copies",
+        ));
     }
     let req = keyed::request(s, &q)?;
     let (mut baseline, current) = keyed::load_both(s, &q, (req.header_left, req.header_right))?;
-    let label = str_param(p, "baselineLabel").map(str::trim).filter(|l| !l.is_empty()).map(str::to_string).unwrap_or_else(|| baseline.table.label.clone());
+    let label =
+        str_param(p, "baselineLabel").map(str::trim).filter(|l| !l.is_empty()).map(str::to_string).unwrap_or_else(|| baseline.table.label.clone());
     // Refusals name the baseline by its issue label, not by a temporary file.
     baseline.table.label = label.clone();
     let time = str_param(p, "baselineTime").unwrap_or("").trim().to_string();
@@ -174,7 +182,8 @@ fn changes_since_issue(s: &mut Session, p: &Json) -> Result<Json> {
 fn result_json(r: &Run, limit: usize) -> Json {
     let d = &r.diff;
     let renames = possibly_renamed(&r.baseline.table, &r.current.table, d);
-    let key_cell = |row: u32| r.current.in_workbook.then(|| keyed::cell_ref_text(&r.current.table.sheet, row, r.current.first_col + d.pairing.key.1 as u32));
+    let key_cell =
+        |row: u32| r.current.in_workbook.then(|| keyed::cell_ref_text(&r.current.table.sheet, row, r.current.first_col + d.pairing.key.1 as u32));
     let mut added: Vec<Json> = d.only_right.iter().take(limit).map(|x| json!({"key": x.key, "row": x.row})).collect();
     for (a, x) in added.iter_mut().zip(&d.only_right) {
         if let Some(c) = key_cell(x.row) {
@@ -426,7 +435,10 @@ mod tests {
         let file = baseline_file("cmd", "Tag,Size,Spec\r\nP-1,8\",A1\r\nP-2,4\",A1\r\nP-9,1\",B2\r\n");
         let p = json!({"baseline": file, "baselineLabel": "Rev B · IFC · 4 Dec", "baselineTime": "4 Dec 2026 14:30", "key": "Tag"});
         let r = s.execute("review.changesSinceIssue", p.clone()).unwrap();
-        assert_eq!((r["counts"]["added"].as_u64(), r["counts"]["removed"].as_u64(), r["counts"]["changedCells"].as_u64()), (Some(1), Some(1), Some(1)));
+        assert_eq!(
+            (r["counts"]["added"].as_u64(), r["counts"]["removed"].as_u64(), r["counts"]["changedCells"].as_u64()),
+            (Some(1), Some(1), Some(1))
+        );
         assert_eq!(r["added"][0]["key"], "P-3");
         assert_eq!(r["added"][0]["cell"], "Sheet1!A6", "an added row can be gone to");
         assert_eq!(r["removed"][0]["key"], "P-9");
@@ -454,7 +466,10 @@ mod tests {
         let mut s = tracker();
         let file = baseline_file("ren", "Tag,Size,Spec\r\nP-1,6\",A1\r\nP-2,4\",A1\r\nP-3-OLD,2\",A1\r\n");
         let r = s.execute("review.changesSinceIssue", json!({"baseline": file, "key": "Tag"})).unwrap();
-        assert_eq!((r["counts"]["added"].as_u64(), r["counts"]["removed"].as_u64(), r["counts"]["changedCells"].as_u64()), (Some(1), Some(1), Some(0)));
+        assert_eq!(
+            (r["counts"]["added"].as_u64(), r["counts"]["removed"].as_u64(), r["counts"]["changedCells"].as_u64()),
+            (Some(1), Some(1), Some(0))
+        );
         assert_eq!((r["possiblyRenamed"][0]["from"].as_str(), r["possiblyRenamed"][0]["to"].as_str()), (Some("P-3-OLD"), Some("P-3")));
         assert_eq!(r["added"][0]["possiblyRenamedFrom"][0], "P-3-OLD");
         assert_eq!(r["removed"][0]["possiblyRenamedTo"][0], "P-3");

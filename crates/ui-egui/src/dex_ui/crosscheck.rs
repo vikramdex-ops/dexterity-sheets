@@ -137,10 +137,7 @@ fn read_headers(app: &mut SheetApp) -> Result<(), String> {
     }
     let r = app.session.run("data.keyedCompare", p)?;
     let saved_key = if has_saved {
-        app.session
-            .run("data.crossCheckMaps", json!({"type": saved}))
-            .ok()
-            .and_then(|m| m.pointer("/maps/0/key").cloned())
+        app.session.run("data.crossCheckMaps", json!({"type": saved})).ok().and_then(|m| m.pointer("/maps/0/key").cloned())
     } else {
         None
     };
@@ -320,7 +317,10 @@ fn form(app: &mut SheetApp, ctx: &egui::Context) {
             }
         }
     });
-    if browse && let Some(pick) = &app.services.pick_open && let Some(path) = pick() {
+    if browse
+        && let Some(pick) = &app.services.pick_open
+        && let Some(path) = pick()
+    {
         app.collab.tools.crosscheck.report = path;
         app.collab.tools.crosscheck.read = None;
     }
@@ -339,7 +339,10 @@ fn form(app: &mut SheetApp, ctx: &egui::Context) {
 }
 
 fn headers_of(r: &Json, side: &str) -> Vec<String> {
-    r.pointer(&format!("/{side}/headers")).and_then(Json::as_array).map(|a| a.iter().filter_map(Json::as_str).filter(|h| !h.is_empty()).map(str::to_string).collect()).unwrap_or_default()
+    r.pointer(&format!("/{side}/headers"))
+        .and_then(Json::as_array)
+        .map(|a| a.iter().filter_map(Json::as_str).filter(|h| !h.is_empty()).map(str::to_string).collect())
+        .unwrap_or_default()
 }
 
 fn pick(ui: &mut Ui, id: &str, items: &[String], value: &mut String) {
@@ -447,7 +450,9 @@ fn results(app: &mut SheetApp, ctx: &egui::Context) {
     });
     if export && let Some(p) = app.collab.tools.crosscheck.last.clone() {
         match app.run("data.keyedCompareToSheet", p) {
-            Ok(v) => app.message = Some(("Cross-check with Report".into(), format!("Written to sheet {}: {} rows.", text(&v, "sheet"), text(&v, "rows")))),
+            Ok(v) => {
+                app.message = Some(("Cross-check with Report".into(), format!("Written to sheet {}: {} rows.", text(&v, "sheet"), text(&v, "rows"))))
+            }
             Err(e) => app.message = Some(("Cross-check with Report".into(), e)),
         }
     }

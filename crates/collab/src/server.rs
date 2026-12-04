@@ -31,8 +31,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::patch::{self, CellData, WbPatch};
 use crate::proto::{
-    self, Access, BookInfo, Change, ClientMsg, Conflict, DeviceInfo, DeviceStatus, FileSource, LastEdit, Logged, Notice, Peer, ProfileInfo, Role,
-    Issued, Rule, ServerMsg, TemplateInfo, UpdateInfo, UserInfo, VersionInfo,
+    self, Access, BookInfo, Change, ClientMsg, Conflict, DeviceInfo, DeviceStatus, FileSource, Issued, LastEdit, Logged, Notice, Peer, ProfileInfo,
+    Role, Rule, ServerMsg, TemplateInfo, UpdateInfo, UserInfo, VersionInfo,
 };
 use crate::proto::{Assignment, PersonInfo};
 use crate::tasks::{self, MentionRecord};
@@ -3396,7 +3396,15 @@ mod housekeeping_tests {
         let midday = |age_days: i64| (now / DAY_MS - age_days) * DAY_MS + DAY_MS / 2;
         let midweek = |age_days: i64| ((now - age_days * DAY_MS) / (7 * DAY_MS)) * 7 * DAY_MS + 7 * DAY_MS / 2;
         let add = |n: usize, at: i64, hour: i64, label: &str| {
-            let v = VersionInfo { id: format!("v{n}"), seq: 1, time: at - hour * 3_600_000, user: "auto".into(), label: label.into(), size: 1, issued: None };
+            let v = VersionInfo {
+                id: format!("v{n}"),
+                seq: 1,
+                time: at - hour * 3_600_000,
+                user: "auto".into(),
+                label: label.into(),
+                size: 1,
+                issued: None,
+            };
             fs::write(vdir.join(format!("v{n}.json")), serde_json::to_vec(&v).expect("json")).expect("w");
             fs::write(vdir.join(format!("v{n}.xlsx")), b"x").expect("w");
         };
