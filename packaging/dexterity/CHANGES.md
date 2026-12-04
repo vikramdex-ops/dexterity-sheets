@@ -12,6 +12,18 @@ its newest changes); the release notes on GitHub list every one of them with its
 - **Data › From Dexterity One** puts a Dexterity One dataset (line list, MDR, client document register, hold, RDB and TQ registers, tracksheet, hours) in a read-only table on its own sheet, with a note "From Dexterity One · P12513 line list · time · Refresh". Pick the project (the workbook's project is chosen first) and the dataset; you use your own Dexterity One token (made in Dexterity One › Account, kept on your PC for your Windows account, never in the workbook), so you see exactly what you may see there. The table is locked; columns you add to its right stay beside the same line or document when you refresh, even after Dexterity One adds or removes lines. It refreshes when the workbook opens (a setting) and with Refresh. When Dexterity One cannot be reached the last copy stays and the status bar says when it is from.
 - File › Info shows the workbook's **Project** (its job number). It suggests the number from the folder the file is in, and from Project Opener, but sets nothing until you press Confirm; with two numbers it lists both and chooses neither. The tag is saved in the file (Excel shows it as the custom property Project), appears in the status bar, and the office server keeps a copy so other features can list the workbooks of one project.
 
+## 1.7.8 · 4 December 2026
+
+- More fixes and improvements from official GridCraft (still GridCraft 0.19.1): 53 changes, the newest below. The release notes on GitHub list them all.
+- From GridCraft: XLSX: keep an unedited embedded chart's XML on save
+- From GridCraft: i18n: add Vietnamese (vi) interface translations
+- From GridCraft: cargo xtask bench: calculation benchmarks on fixed in-code workbooks
+- From GridCraft: Tables never hold merged cells, which Excel removes the table for on open
+- From GridCraft: i18n: Paste Special's Add and Text to Columns' Comma get their own keys
+- From GridCraft: Make HYPERLINK formula cells behave as clickable links
+- From GridCraft: Print: Print Selection in File > Print > Settings, several selected areas print one after the other
+- From GridCraft: Cap text at 32,767 characters like Excel
+
 ## 1.7.7 · 24 November 2026
 
 - More fixes and improvements from official GridCraft (still GridCraft 0.19.1): 7 changes, the newest below. The release notes on GitHub list them all.
