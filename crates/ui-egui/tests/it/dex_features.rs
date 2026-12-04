@@ -30,6 +30,7 @@ const REACHABLE: &[(&str, &str)] = &[
     ("Mark an assignment done", "collab.setAssignment"),
     ("Connect quick panel", "collab.connectPanel"),
     ("Discuss in Connect", "collab.discussInConnect"),
+    ("Tracker Column dialog", "tracker.setColumn"),
 ];
 
 fn person(user: &str, display: &str, online: bool, books: &[(&str, &str)]) -> gridcraft_collab::proto::PersonInfo {
@@ -119,6 +120,24 @@ fn dex_mentions_and_assignments_reach_the_connect_panel() {
     assert!(h.query_by_label("Go to cell").is_some());
     let kinds = gridcraft_ui_egui::dex_ui::share::kinds();
     assert!(kinds.contains_key("assigned") && kinds.contains_key("assignmentDone"), "people can turn them off");
+}
+
+/// The Tracker Column dialog opens on the selected column, and a refused edit is said on screen.
+#[test]
+fn dex_tracker_column_dialog_opens_and_a_refused_edit_is_said() {
+    let mut h = app();
+    h.state_mut().run("range.setValues", json!({"range": "A1", "values": [["Doc", "Status"], ["D-1", "Open"]]})).expect("data");
+    h.state_mut().run("selection.set", json!({"range": "B1"})).expect("select");
+    h.state_mut().run("tracker.setColumn", json!({"show": true})).expect("dialog");
+    h.run_steps(3);
+    assert!(h.query_by_label("Guard column").is_some(), "the dialog is open");
+    assert!(h.state().session.doc().expect("doc").wb.names.iter().all(|n| !n.name.starts_with("_dex_trk_")), "opening the dialog guards nothing");
+
+    h.state_mut().run("tracker.setColumn", json!({"column": "B", "type": "status", "values": ["Open", "IFC"]})).expect("guard");
+    h.state_mut().run("cell.set", json!({"cell": "B2", "input": "Done"})).expect("the edit runs; the guard puts it back");
+    h.run_steps(3);
+    let toast = h.state().toast.clone().map(|t| t.0).unwrap_or_default();
+    assert!(toast.contains("Status must be one of Open, IFC") && toast.contains("refused by Tracker Column"), "{toast}");
 }
 
 fn app() -> egui_kittest::Harness<'static, gridcraft_ui_egui::SheetApp> {

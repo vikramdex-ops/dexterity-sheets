@@ -426,6 +426,15 @@ insert(
     "    ui.add_space(6.0);\n    crate::dex_ui::focus_cell_button(app, ui);\n",
 )
 
+# ---- Guarded tracker columns (cmd/dex/tracker.rs, dex_ui/tracker.rs) -----------------------------
+insert("crates/engine/Cargo.toml", "regex = { workspace = true }", "gridcraft-math = { workspace = true }\n", "regex = { workspace = true }\n")
+insert(
+    f"{UI}/grid/menus.rs",
+    '("Tracker Column…", "tracker.setColumn")',
+    '                    ("Sort A to Z", "data.sortAscending"),\n',
+    '                    ("Tracker Column…", "tracker.setColumn"),\n',
+)
+
 # ---- Highlight Row/Column (dex_ui/highlight.rs) ------------------------------------------------
 replace(
     f"{UI}/grid/show.rs",

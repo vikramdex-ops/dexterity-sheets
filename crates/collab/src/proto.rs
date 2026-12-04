@@ -652,6 +652,10 @@ pub struct Change {
     pub cell: String,
     pub old: String,
     pub new: String,
+    /// Set when a guarded tracker column turned the edit down: the rule that refused it. `new`
+    /// is then what was turned down, and the cell kept `old`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refused: Option<String>,
 }
 
 /// A same-cell conflict: `user` changed the cell (to `theirs`) after the editor last saw it,
@@ -781,6 +785,20 @@ pub enum ServerMsg {
         book: String,
         cseq: u64,
         reason: String,
+    },
+    /// A guarded tracker column turned down (or corrected) cells of the person's edit
+    /// (`tracker.rs`). The rest of the edit was ordered as usual; the replica puts its view back
+    /// to what the server holds. `dropped`: nothing was left of the edit, so it was not ordered.
+    Refused {
+        book: String,
+        cseq: u64,
+        #[serde(default)]
+        dropped: bool,
+        #[serde(default)]
+        refused: Vec<crate::tracker::Refusal>,
+        /// Cells stored in the list's spelling instead of the one typed.
+        #[serde(default)]
+        adjusted: usize,
     },
     PeerMoved {
         book: String,

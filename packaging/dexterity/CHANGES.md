@@ -9,6 +9,8 @@ its newest changes); the release notes on GitHub list every one of them with its
 
 ## Unreleased
 
+- Data › Tracker Column…: guard a tracker column so it takes only a status from a list (typing `ifc` is stored as `IFC`), a date, a revision, a person, a document-number pattern or a number with its unit, and optionally only from the people who own it. A refused edit goes back to what it was on every PC, with a red note under the cell that says why; a pasted block applies what is valid and reports the rest once. One column per sheet can be the Key column (unique, never blank). Guarded headers show a shield with a tooltip. Excel opens the file with the drop-downs. Update every PC before you rely on it: an older app does not understand the server's refusal and reloads the workbook.
+
 ## 1.7.7 · 24 November 2026
 
 - More fixes and improvements from official GridCraft (still GridCraft 0.19.1): 7 changes, the newest below. The release notes on GitHub list them all.

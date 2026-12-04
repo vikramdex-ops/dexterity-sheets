@@ -2374,6 +2374,7 @@ dependencies = [
  "gridcraft-xlsx",
  "image",
  "log",
+ "regex",
  "serde",
  "serde_json",
  "thiserror 2.0.21",

@@ -36,7 +36,7 @@ use crate::proto::{
 };
 use crate::proto::{Assignment, PersonInfo};
 use crate::tasks::{self, MentionRecord};
-use crate::{Error, Result, auth, connect, identity, mention, now_ms};
+use crate::{Error, Result, auth, connect, identity, mention, now_ms, tracker};
 
 /// This PC's network name, as links to its workbooks name it.
 fn host_name() -> String {
@@ -2400,6 +2400,41 @@ impl State {
         let instance = self.conns.get(&conn).map(|c| c.instance.clone()).unwrap_or_default();
         let b = self.books.get_mut(book).ok_or_else(|| Error::Denied("no such workbook".into()))?;
         let time = now_ms();
+        // Guarded tracker columns (`tracker.rs`): what they refuse comes out of the edit, in this
+        // same step, so two people cannot both get past them.
+        let roster: Vec<tracker::Person> =
+            self.users.iter().filter(|u| !u.disabled).map(|u| tracker::Person { user: u.user.clone(), name: u.display.clone() }).collect();
+        let checked = if user == AUTOMATION {
+            tracker::Checked { patch, ..tracker::Checked::default() }
+        } else {
+            tracker::check_patch(&b.wb, patch, user, role == Role::Admin, &roster)
+        };
+        let (patch, refusals, adjusted) = (checked.patch, checked.refused, checked.adjusted);
+        if !refusals.is_empty() {
+            for r in &refusals {
+                let line = Change {
+                    seq: b.meta.seq + 1,
+                    time,
+                    user: user.to_string(),
+                    display: display.to_string(),
+                    sheet: r.sheet.clone(),
+                    cell: r.cell.clone(),
+                    old: r.old.clone(),
+                    new: r.new.clone(),
+                    refused: Some(r.rule.clone()),
+                };
+                if let Ok(l) = serde_json::to_string(&line) {
+                    let _ = writeln!(b.audit, "{l}");
+                }
+            }
+            let _ = b.audit.flush();
+            log::info!("{book}: {user}: {} cell(s) refused by a tracker column", refusals.len());
+            if patch.is_empty() {
+                let msg = ServerMsg::Refused { book: book.to_string(), cseq, dropped: true, refused: refusals, adjusted };
+                self.reply(conn, &msg);
+                return Ok(());
+            }
+        }
         let changes = describe(&b.wb, &patch, b.meta.seq + 1, time, user, display);
         let mut next = b.wb.clone();
         patch::apply(&mut next, &patch)?;
@@ -2476,6 +2511,9 @@ impl State {
         let msg =
             ServerMsg::Patched { book: book.to_string(), seq, time, user: user.to_string(), origin: entry.origin, patch: entry.patch, conflicts };
         self.broadcast(book, &msg, None);
+        if !refusals.is_empty() || adjusted > 0 {
+            self.reply(conn, &ServerMsg::Refused { book: book.to_string(), cseq, dropped: false, refused: refusals, adjusted });
+        }
         self.tell_mentioned(book, user, display, &mentions);
         if version_due {
             if let Err(e) = self.save_version(book, "auto", "automatic") {
@@ -2775,6 +2813,29 @@ impl Server {
             .collect()
     }
 
+    /// Every guarded tracker column of a shared workbook (loaded if it is not in memory).
+    pub fn tracker_columns(&self, book: &str) -> Result<Vec<tracker::TrackerColumn>> {
+        let mut st = lock(&self.state);
+        st.load_book(book)?;
+        Ok(st.books.get(book).map(|b| tracker::tracker_columns(&b.wb)).unwrap_or_default())
+    }
+
+    /// The Key column of a sheet of a shared workbook: unique and never blank. `None` when the
+    /// sheet has none.
+    pub fn tracker_key_column(&self, book: &str, sheet: &str) -> Result<Option<tracker::TrackerColumn>> {
+        let mut st = lock(&self.state);
+        st.load_book(book)?;
+        Ok(st.books.get(book).and_then(|b| tracker::key_column(&b.wb, sheet)))
+    }
+
+    /// The guarded Status-list columns of a shared workbook (of one sheet, or of all) with the
+    /// values each allows, in the list's spelling.
+    pub fn tracker_status_columns(&self, book: &str, sheet: Option<&str>) -> Result<Vec<tracker::StatusColumn>> {
+        let mut st = lock(&self.state);
+        st.load_book(book)?;
+        Ok(st.books.get(book).map(|b| tracker::status_columns(&b.wb, sheet)).unwrap_or_default())
+    }
+
     /// Read API: what is assigned to `user` (lower case), open ones first.
     pub fn api_assigned(&self, user: &str) -> Vec<serde_json::Value> {
         let st = lock(&self.state);
@@ -2874,6 +2935,7 @@ fn describe(wb: &Workbook, p: &WbPatch, seq: u64, time: i64, user: &str, display
         cell,
         old,
         new,
+        refused: None,
     };
     if let Some(st) = &p.structure {
         let after: Vec<String> = st
