@@ -105,7 +105,9 @@ impl ColumnType {
 
     pub fn parse(s: &str) -> Option<ColumnType> {
         let t = s.trim().to_ascii_lowercase();
-        ColumnType::ALL.into_iter().find(|k| k.name() == t || k.label().to_ascii_lowercase() == t || (t == "number with unit" || t == "unit") && *k == ColumnType::Number)
+        ColumnType::ALL
+            .into_iter()
+            .find(|k| k.name() == t || k.label().to_ascii_lowercase() == t || (t == "number with unit" || t == "unit") && *k == ColumnType::Number)
     }
 }
 
@@ -188,7 +190,10 @@ impl Editors {
                 .iter()
                 .map(|x| match x {
                     Json::String(s) if !s.trim().is_empty() => Ok(PersonRef { user: s.trim().to_string(), name: String::new() }),
-                    Json::Object(_) => serde_json::from_value::<PersonRef>(x.clone()).ok().filter(|p| !p.user.trim().is_empty()).ok_or_else(|| "a person needs a `user`".to_string()),
+                    Json::Object(_) => serde_json::from_value::<PersonRef>(x.clone())
+                        .ok()
+                        .filter(|p| !p.user.trim().is_empty())
+                        .ok_or_else(|| "a person needs a `user`".to_string()),
                     _ => Err(format!("not a person: {x}")),
                 })
                 .collect()
@@ -200,7 +205,16 @@ impl Editors {
                 _ => roles(std::slice::from_ref(v)).map(Editors::Roles),
             },
             Json::Array(a) if a.is_empty() => Ok(Editors::Everyone),
-            Json::Array(a) if a.iter().all(|x| x.as_str().is_some_and(|s| matches!(s.trim().to_ascii_lowercase().as_str(), "admin" | "editor" | "admins" | "editors" | "administrator" | "administrators"))) => {
+            Json::Array(a)
+                if a.iter().all(|x| {
+                    x.as_str().is_some_and(|s| {
+                        matches!(
+                            s.trim().to_ascii_lowercase().as_str(),
+                            "admin" | "editor" | "admins" | "editors" | "administrator" | "administrators"
+                        )
+                    })
+                }) =>
+            {
                 roles(a).map(Editors::Roles)
             }
             Json::Array(a) => people(a).map(Editors::People),
@@ -276,7 +290,9 @@ impl TrackerColumn {
     /// The shield's tooltip: the type, what it takes and who may edit.
     pub fn describe(&self) -> String {
         let what = match self.kind {
-            ColumnType::Status => format!("Status list: {}", if self.values.is_empty() { "values from a range".into() } else { self.values.join(", ") }),
+            ColumnType::Status => {
+                format!("Status list: {}", if self.values.is_empty() { "values from a range".into() } else { self.values.join(", ") })
+            }
             ColumnType::Date => "Date".into(),
             ColumnType::Revision => format!("Revision: {}", self.revision_pattern()),
             ColumnType::Person => "Person from the People list".into(),
@@ -374,15 +390,18 @@ pub fn status_columns(wb: &Workbook, sheet: Option<&str>) -> Vec<StatusColumn> {
     tracker_columns(wb)
         .into_iter()
         .filter(|c| c.kind == ColumnType::Status && sheet.is_none_or(|s| c.sheet.eq_ignore_ascii_case(s)))
-        .map(|c| StatusColumn { sheet: c.sheet.clone(), column: c.column, header_row: c.header_row, header: c.header.clone(), values: c.values.clone() })
+        .map(|c| StatusColumn {
+            sheet: c.sheet.clone(),
+            column: c.column,
+            header_row: c.header_row,
+            header: c.header.clone(),
+            values: c.values.clone(),
+        })
         .collect()
 }
 
 fn load(wb: &Workbook) -> Vec<Stored> {
-    stash::get_json(wb, ITEM)
-        .and_then(|j| j.get("columns").cloned())
-        .and_then(|c| serde_json::from_value::<Vec<Stored>>(c).ok())
-        .unwrap_or_default()
+    stash::get_json(wb, ITEM).and_then(|j| j.get("columns").cloned()).and_then(|c| serde_json::from_value::<Vec<Stored>>(c).ok()).unwrap_or_default()
 }
 
 /// The settings of every guarded column by id, as stored: what the office server compares to tell
@@ -402,14 +421,21 @@ fn save(wb: &mut Workbook, columns: &[(Stored, String, CellRef)]) -> Result<()> 
     stash::set_json(wb, ITEM, &json!({"v": 1, "columns": items}))?;
     for (s, sheet, at) in columns {
         let formula = format!("{}!${}${}", quote_sheet(sheet), col_to_letters(at.col), at.row + 1);
-        wb.names.push(DefinedName { name: format!("{ANCHOR}{}", s.id), scope: None, formula, comment: "Dexterity tracker column".into(), hidden: true });
+        wb.names.push(DefinedName {
+            name: format!("{ANCHOR}{}", s.id),
+            scope: None,
+            formula,
+            comment: "Dexterity tracker column".into(),
+            hidden: true,
+        });
     }
     Ok(())
 }
 
 /// Stored columns that still have a header cell, with where it is.
 fn placed(wb: &Workbook) -> Vec<(Stored, String, CellRef)> {
-    let at: HashMap<String, (String, CellRef)> = tracker_columns(wb).into_iter().map(|c| (c.id, (c.sheet, CellRef::new(c.header_row, c.column)))).collect();
+    let at: HashMap<String, (String, CellRef)> =
+        tracker_columns(wb).into_iter().map(|c| (c.id, (c.sheet, CellRef::new(c.header_row, c.column)))).collect();
     load(wb).into_iter().filter_map(|s| at.get(&s.id).cloned().map(|(sh, c)| (s, sh, c))).collect()
 }
 
@@ -538,7 +564,12 @@ fn revision_terms(pattern: &str) -> Vec<Term> {
         .map(|t| {
             let range = t.split_once(['-', '–']).map(|(a, b)| (a.trim(), b.trim()));
             match range {
-                Some((a, b)) if a.chars().count() == 1 && b.chars().count() == 1 && a.chars().all(|c| c.is_ascii_alphabetic()) && b.chars().all(|c| c.is_ascii_alphabetic()) => {
+                Some((a, b))
+                    if a.chars().count() == 1
+                        && b.chars().count() == 1
+                        && a.chars().all(|c| c.is_ascii_alphabetic())
+                        && b.chars().all(|c| c.is_ascii_alphabetic()) =>
+                {
                     let (x, y) = (a.to_ascii_uppercase().chars().next().unwrap_or('A'), b.to_ascii_uppercase().chars().next().unwrap_or('Z'));
                     Term::Letters(x.min(y), x.max(y))
                 }
@@ -929,7 +960,9 @@ fn locate(wb: &Workbook, si: usize, p: &Json, id: &str) -> Result<CellRef> {
     };
     let header_param = match p.get("header") {
         None | Some(Json::Null) => None,
-        Some(v) => Some(v.as_u64().filter(|n| (1..=u64::from(MAX_ROWS)).contains(n)).ok_or_else(|| bad(id, "header must be a row number from 1"))? as u32 - 1),
+        Some(v) => Some(
+            v.as_u64().filter(|n| (1..=u64::from(MAX_ROWS)).contains(n)).ok_or_else(|| bad(id, "header must be a row number from 1"))? as u32 - 1,
+        ),
     };
     let first_row = || sh.cells.used_range().and_then(|u| sh.cells.iter_range(u).map(|(a, _)| a.row).min()).unwrap_or(0);
     if let Some(at) = CellRef::parse(&want) {
@@ -965,7 +998,9 @@ fn set_column(s: &mut Session, p: &Json) -> Result<Json> {
     const ID: &str = "tracker.setColumn";
     let si = target_sheet(s, p)?;
     let kind = match str_param(p, "type") {
-        Some(t) => ColumnType::parse(t).ok_or_else(|| bad(ID, format!("type: status, date, revision, person, pattern, number or free, not {t:?}")))?,
+        Some(t) => {
+            ColumnType::parse(t).ok_or_else(|| bad(ID, format!("type: status, date, revision, person, pattern, number or free, not {t:?}")))?
+        }
         None => return Err(bad(ID, "type: status, date, revision, person, pattern, number or free")),
     };
     let editors = Editors::parse(p.get("editors").unwrap_or(&Json::Null)).map_err(|m| bad(ID, m))?;
@@ -989,7 +1024,10 @@ fn set_column(s: &mut Session, p: &Json) -> Result<Json> {
                 }
                 source = Some(format!("{}!{}", quote_sheet(&sheet_of_list), absolute(range)));
             } else {
-                let list = p.get("values").and_then(Json::as_array).ok_or_else(|| bad(ID, "a status list needs `values` (or `source`: the range that holds them)"))?;
+                let list = p
+                    .get("values")
+                    .and_then(Json::as_array)
+                    .ok_or_else(|| bad(ID, "a status list needs `values` (or `source`: the range that holds them)"))?;
                 for v in list {
                     let t = v.as_str().map(str::trim).filter(|t| !t.is_empty()).ok_or_else(|| bad(ID, format!("values: text, not {v}")))?;
                     if t.contains(',') {
@@ -1008,7 +1046,10 @@ fn set_column(s: &mut Session, p: &Json) -> Result<Json> {
             }
         }
         ColumnType::Pattern => {
-            let pat = str_param(p, "pattern").map(str::trim).filter(|x| !x.is_empty()).ok_or_else(|| bad(ID, "a pattern column needs `pattern`, a regular expression such as P12513-\\w+-\\d{4}"))?;
+            let pat = str_param(p, "pattern")
+                .map(str::trim)
+                .filter(|x| !x.is_empty())
+                .ok_or_else(|| bad(ID, "a pattern column needs `pattern`, a regular expression such as P12513-\\w+-\\d{4}"))?;
             compile_pattern(pat).map_err(|m| bad(ID, format!("pattern {m}")))?;
             pattern = Some(pat.to_string());
         }
@@ -1061,7 +1102,16 @@ fn set_column(s: &mut Session, p: &Json) -> Result<Json> {
             Some(i) => cols.remove(i).0.id,
             None => next_id(&cx.wb),
         };
-        let mut st = Stored { id: id.clone(), kind, values: values.clone(), source: source.clone(), pattern: pattern.clone(), unit: unit.clone(), editors: stored_editors, key };
+        let mut st = Stored {
+            id: id.clone(),
+            kind,
+            values: values.clone(),
+            source: source.clone(),
+            pattern: pattern.clone(),
+            unit: unit.clone(),
+            editors: stored_editors,
+            key,
+        };
         if source.is_some() {
             st.values = Vec::new();
         }
@@ -1186,7 +1236,11 @@ fn validation(col: &TrackerColumn) -> Option<Validation> {
                 kind: ValidationKind::List,
                 f1,
                 in_cell_dropdown: true,
-                error_message: format!("{} must be one of: {}", col.name(), if col.source.is_some() { "the values in the list".into() } else { col.values.join(", ") }),
+                error_message: format!(
+                    "{} must be one of: {}",
+                    col.name(),
+                    if col.source.is_some() { "the values in the list".into() } else { col.values.join(", ") }
+                ),
                 ..base
             })
         }
@@ -1202,7 +1256,11 @@ fn validation(col: &TrackerColumn) -> Option<Validation> {
             op: gridcraft_model::CfOperator::Between,
             f1: "-1E+15".into(),
             f2: Some("1E+15".into()),
-            error_message: format!("{} must be a number{}", col.name(), col.unit.as_deref().filter(|u| !u.is_empty()).map_or(String::new(), |u| format!(" in {u}"))),
+            error_message: format!(
+                "{} must be a number{}",
+                col.name(),
+                col.unit.as_deref().filter(|u| !u.is_empty()).map_or(String::new(), |u| format!(" in {u}"))
+            ),
             ..base
         }),
         _ => None,
@@ -1234,7 +1292,8 @@ fn list_columns(s: &mut Session, p: &Json) -> Result<Json> {
         None | Some(Json::Null) => None,
         Some(_) => Some(d.wb.sheet(target_sheet(s, p)?).map(|x| x.name.clone()).unwrap_or_default()),
     };
-    let cols: Vec<TrackerColumn> = tracker_columns(&d.wb).into_iter().filter(|c| only.as_ref().is_none_or(|n| c.sheet.eq_ignore_ascii_case(n))).collect();
+    let cols: Vec<TrackerColumn> =
+        tracker_columns(&d.wb).into_iter().filter(|c| only.as_ref().is_none_or(|n| c.sheet.eq_ignore_ascii_case(n))).collect();
     let keys: serde_json::Map<String, Json> = cols.iter().filter(|c| c.key).map(|c| (c.sheet.clone(), Json::String(c.letter()))).collect();
     Ok(json!({"columns": cols.iter().map(TrackerColumn::to_json).collect::<Vec<_>>(), "key": keys}))
 }
