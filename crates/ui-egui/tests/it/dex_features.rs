@@ -20,6 +20,7 @@ const REACHABLE: &[(&str, &str)] = &[
     ("Versions pane", "collab.versions"),
     ("Notification settings", "collab.notifications"),
     ("Focus Cell", "view.focusCell"),
+    ("Data › Cross-check with Report", "data.keyedCompare"),
     ("What's New", "help.whatsNew"),
     ("Remove precedent arrows", "formulas.removePrecedentArrows"),
     ("Remove dependent arrows", "formulas.removeDependentArrows"),
@@ -144,4 +145,32 @@ fn every_dexterity_command_is_reachable_through_the_window() {
         }
     }
     assert!(broken.is_empty(), "Dexterity features no longer reachable:\n{}", broken.join("\n"));
+}
+
+#[test]
+fn cross_check_opens_its_form_and_a_comparison_opens_the_result_window() {
+    let mut h = app();
+    for (cell, input) in [("A1", "Tag"), ("B1", "Size"), ("A2", "P-1"), ("B2", "6\""), ("A3", "P-2"), ("B3", "4\"")] {
+        h.state_mut().run("cell.set", json!({"cell": cell, "input": input})).unwrap();
+    }
+    let e = h.state_mut().run("data.keyedCompare", json!({})).unwrap_err();
+    assert!(e.contains("show: true"), "{e}");
+    assert!(!h.state().collab.tools.crosscheck.form, "a programmatic call opens no window");
+    h.state_mut().run("data.keyedCompare", json!({"show": true})).unwrap();
+    h.run_steps(2);
+    assert!(h.state().collab.tools.crosscheck.form);
+    assert!(h.query_by_label("Read headers").is_some(), "the form offers Read headers");
+    let dir = std::env::temp_dir().join(format!("dexsheets-xc-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let csv = dir.join("report.csv");
+    std::fs::write(&csv, "Tag,Size
+P-1,150
+P-3,2\"
+").unwrap();
+    let r = h.state_mut().run("data.keyedCompare", json!({"left": "Sheet1!A1:B3", "right": csv.to_str().unwrap(), "key": "Tag"})).unwrap();
+    h.run_steps(2);
+    assert_eq!((r["counts"]["onlyLeft"].as_u64(), r["counts"]["onlyRight"].as_u64(), r["counts"]["changedCells"].as_u64()), (Some(1), Some(1), Some(1)));
+    assert!(h.state().collab.tools.crosscheck.result().is_some(), "the result window has the comparison");
+    assert!(h.query_by_label_contains("In report only").is_some(), "the result window names its lists");
+    let _ = std::fs::remove_dir_all(&dir);
 }

@@ -9,6 +9,8 @@ its newest changes); the release notes on GitHub list every one of them with its
 
 ## Unreleased
 
+- Data › Cross-check with Report…: compare a tracker range with a CSV or XLSX report from PDS, E3D or SP3D on a key column. It lists the rows only in the tracker, only in the report, and the cells that differ with both values as written (nothing is converted, so 6" and 150 show as different), each with Go to cell. Columns are paired by header name and can be changed; the pairing is saved in the spreadsheet per report type, so next week's report needs no re-pairing. A blank or repeated key stops the comparison and lists the rows. Export to sheet writes the result to a new sheet.
+
 ## 1.7.7 · 24 November 2026
 
 - More fixes and improvements from official GridCraft (still GridCraft 0.19.1): 7 changes, the newest below. The release notes on GitHub list them all.
