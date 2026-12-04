@@ -2274,13 +2274,31 @@ impl State {
         let time = now_ms();
         if let Some(b) = self.books.get_mut(&book) {
             b.meta.project = project.clone();
-            let change = Change { seq: b.meta.seq, time, user: user.clone(), display, sheet: String::new(), cell: String::new(), old: format!("Project: {old}"), new: format!("Project: {project}") };
+            let change = Change {
+                seq: b.meta.seq,
+                time,
+                user: user.clone(),
+                display,
+                sheet: String::new(),
+                cell: String::new(),
+                old: format!("Project: {old}"),
+                new: format!("Project: {project}"),
+            };
             if let Ok(l) = serde_json::to_string(&change) {
                 let _ = writeln!(b.audit, "{l}");
                 let _ = b.audit.flush();
             }
         } else if let Ok(mut f) = open_log(&self.book_dir(&book).join("audit.jsonl")) {
-            let change = Change { seq: m.seq, time, user: user.clone(), display, sheet: String::new(), cell: String::new(), old: format!("Project: {old}"), new: format!("Project: {project}") };
+            let change = Change {
+                seq: m.seq,
+                time,
+                user: user.clone(),
+                display,
+                sheet: String::new(),
+                cell: String::new(),
+                old: format!("Project: {old}"),
+                new: format!("Project: {project}"),
+            };
             if let Ok(l) = serde_json::to_string(&change) {
                 let _ = writeln!(f, "{l}");
             }

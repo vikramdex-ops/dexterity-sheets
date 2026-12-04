@@ -15,8 +15,8 @@ use super::{
 use crate::outline;
 
 mod compare;
-mod diagnostics;
 pub mod dexone;
+mod diagnostics;
 pub mod docprops;
 pub mod project;
 mod quality;
