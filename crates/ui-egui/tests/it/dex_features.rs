@@ -167,6 +167,7 @@ fn cross_check_opens_its_form_and_a_comparison_opens_the_result_window() {
 P-1,150
 P-3,2\"
 ").unwrap();
+    assert!(gridcraft_engine::cmd::find_command("data.keyedCompare").is_some(), "the engine registers the command");
     let r = h.state_mut().run("data.keyedCompare", json!({"left": "Sheet1!A1:B3", "right": csv.to_str().unwrap(), "key": "Tag"})).unwrap();
     h.run_steps(2);
     assert_eq!((r["counts"]["onlyLeft"].as_u64(), r["counts"]["onlyRight"].as_u64(), r["counts"]["changedCells"].as_u64()), (Some(1), Some(1), Some(1)));
