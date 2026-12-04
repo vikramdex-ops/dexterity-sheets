@@ -259,8 +259,9 @@ pub fn pair_columns(left: &Table, right: &Table, opts: &Options) -> std::result:
         }
     }
     let used: Vec<usize> = pairs.iter().map(|p| p.1).collect();
-    let unpaired_right =
-        (0..right.headers.len()).filter(|ri| *ri != key.1 && !used.contains(ri) && right.headers.get(*ri).is_some_and(|h| !h.trim().is_empty())).collect();
+    let unpaired_right = (0..right.headers.len())
+        .filter(|ri| *ri != key.1 && !used.contains(ri) && right.headers.get(*ri).is_some_and(|h| !h.trim().is_empty()))
+        .collect();
     Ok(Pairing { key, pairs, unpaired_left, unpaired_right })
 }
 
@@ -400,7 +401,8 @@ fn looks_like_file(t: &str) -> bool {
 }
 
 fn parse_source(v: Option<&Json>, side: &str) -> Result<Source> {
-    let missing = || bad(ID, format!("`{side}` is missing: pass a range of the open workbook (Sheet1!A1:F200), a file path, or {{file?, sheet?, range?}}"));
+    let missing =
+        || bad(ID, format!("`{side}` is missing: pass a range of the open workbook (Sheet1!A1:F200), a file path, or {{file?, sheet?, range?}}"));
     let v = v.filter(|v| !v.is_null()).ok_or_else(missing)?;
     let range_of = |t: &str| -> Result<(Option<String>, Option<RangeRef>)> {
         let (sh, body) = split_sheet(t.trim());
@@ -522,7 +524,9 @@ fn header_rows(p: &Json, saved: Option<&SavedMap>) -> Result<(Option<u32>, Optio
 
 fn names(v: &Json, what: &str) -> Result<Vec<String>> {
     match v {
-        Json::Array(a) => a.iter().map(|x| x.as_str().map(str::to_string).ok_or_else(|| bad(ID, format!("{what} must be a list of header names")))).collect(),
+        Json::Array(a) => {
+            a.iter().map(|x| x.as_str().map(str::to_string).ok_or_else(|| bad(ID, format!("{what} must be a list of header names")))).collect()
+        }
         Json::String(t) => Ok(t.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect()),
         _ => Err(bad(ID, format!("{what} must be a list of header names"))),
     }
@@ -626,7 +630,10 @@ fn limit_of(p: &Json) -> Result<usize> {
 
 fn keyed_compare(s: &mut Session, p: &Json) -> Result<Json> {
     if p.get("left").is_none_or(Json::is_null) && p.get("right").is_none_or(Json::is_null) {
-        return Err(bad(ID, "Cross-check needs two tables: pass {left, right, key}, each a range of the open workbook or a CSV/XLSX path (e.g. {\"left\": \"Tracker!A3:K400\", \"right\": \"C:\\\\Reports\\\\lines.csv\", \"key\": \"Line No\"}); `show: true` opens the window"));
+        return Err(bad(
+            ID,
+            "Cross-check needs two tables: pass {left, right, key}, each a range of the open workbook or a CSV/XLSX path (e.g. {\"left\": \"Tracker!A3:K400\", \"right\": \"C:\\\\Reports\\\\lines.csv\", \"key\": \"Line No\"}); `show: true` opens the window",
+        ));
     }
     let limit = limit_of(p)?;
     let report = match p.get("report") {
@@ -868,7 +875,11 @@ fn list_maps(s: &mut Session, p: &Json) -> Result<Json> {
 }
 
 fn save_map(s: &mut Session, p: &Json) -> Result<Json> {
-    let name = str_param(p, "type").map(str::trim).filter(|t| !t.is_empty()).ok_or_else(|| bad(MAP_ID, "type is missing: name this kind of report (for example \"PDS line list\")"))?.to_string();
+    let name = str_param(p, "type")
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .ok_or_else(|| bad(MAP_ID, "type is missing: name this kind of report (for example \"PDS line list\")"))?
+        .to_string();
     let delete = p.get("delete").and_then(Json::as_bool) == Some(true);
     let mut maps = read_maps(s);
     maps.retain(|m| !m.name.eq_ignore_ascii_case(&name));
@@ -898,7 +909,12 @@ fn save_map(s: &mut Session, p: &Json) -> Result<Json> {
     let rows: Vec<[String; 4]> = std::iter::once(["Report type", "Item", "Tracker column", "Report column"].map(String::from))
         .chain(maps.iter().flat_map(|m| {
             let mut v = vec![[m.name.clone(), "key".into(), m.key_left.clone(), m.key_right.clone()]];
-            v.push([m.name.clone(), "header".into(), m.header_left.map(|n| n.to_string()).unwrap_or_default(), m.header_right.map(|n| n.to_string()).unwrap_or_default()]);
+            v.push([
+                m.name.clone(),
+                "header".into(),
+                m.header_left.map(|n| n.to_string()).unwrap_or_default(),
+                m.header_right.map(|n| n.to_string()).unwrap_or_default(),
+            ]);
             v.extend(m.map.iter().map(|(l, r)| [m.name.clone(), "pair".into(), l.clone(), r.clone().unwrap_or_default()]));
             v
         }))
@@ -955,8 +971,13 @@ mod tests {
 
     #[test]
     fn lists_missing_extra_and_differing_cells_and_nothing_else() {
-        let tracker = table("Tracker", &["Tag", "Size", "Spec"], &[&["A", "6\"", "X1"], &["B", "4\"", "X1"], &["C", "2\"", "X1"], &["D", "3\"", "X2"]]);
-        let report = table("Report", &["tag", "Size", "SPEC", "Extra"], &[&["A", "150", "X1", ""], &["B", "4\"", "X1", ""], &["D", "3\"", "X9", ""], &["E", "1\"", "X1", ""]]);
+        let tracker =
+            table("Tracker", &["Tag", "Size", "Spec"], &[&["A", "6\"", "X1"], &["B", "4\"", "X1"], &["C", "2\"", "X1"], &["D", "3\"", "X2"]]);
+        let report = table(
+            "Report",
+            &["tag", "Size", "SPEC", "Extra"],
+            &[&["A", "150", "X1", ""], &["B", "4\"", "X1", ""], &["D", "3\"", "X9", ""], &["E", "1\"", "X1", ""]],
+        );
         let d = keyed_diff(&tracker, &report, &opts("Tag")).unwrap();
         assert_eq!(d.only_left.iter().map(|k| k.key.as_str()).collect::<Vec<_>>(), ["C"]);
         assert_eq!(d.only_right.iter().map(|k| k.key.as_str()).collect::<Vec<_>>(), ["E"]);
@@ -971,7 +992,7 @@ mod tests {
     #[test]
     fn trims_before_comparing_but_reports_the_raw_text() {
         let a = table("A", &["Tag", "Note"], &[&[" P1 ", "ok "]]);
-        let b = table("B", &["Tag", "Note"], &[&["P1", " ok"], ]);
+        let b = table("B", &["Tag", "Note"], &[&["P1", " ok"]]);
         assert!(keyed_diff(&a, &b, &opts("Tag")).unwrap().changed.is_empty());
         let c = table("C", &["Tag", "Note"], &[&["p1", "OK"]]);
         let d = keyed_diff(&a, &c, &opts("Tag")).unwrap();
@@ -1131,7 +1152,12 @@ mod tests {
         // Row 2 is Only in left (P-3), row 3 the Size difference: the right value is the raw 150.
         assert_eq!(s.doc().unwrap().wb.sheet(at).unwrap().value(CellRef::new(2, 4)), Value::text("150"));
         // Exporting again does not overwrite the first result.
-        let again = s.execute("data.keyedCompareToSheet", json!({"left": "Sheet1!A3:C6", "right": report("exp", "r2.csv", "Tag,Size\r\nP-1,6\"\r\n"), "key": "Tag", "headerRow": {"left": 3}})).unwrap();
+        let again = s
+            .execute(
+                "data.keyedCompareToSheet",
+                json!({"left": "Sheet1!A3:C6", "right": report("exp", "r2.csv", "Tag,Size\r\nP-1,6\"\r\n"), "key": "Tag", "headerRow": {"left": 3}}),
+            )
+            .unwrap();
         assert_ne!(again["sheet"], r["sheet"]);
     }
 
