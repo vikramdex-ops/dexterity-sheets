@@ -201,7 +201,7 @@ pub fn window(app: &mut SheetApp, ctx: &egui::Context) {
         ui.add_space(4.0);
         egui::Grid::new("dex_tracker_form").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
             ui.label("Type");
-            craft_ui::ComboBox::from_id_salt("dex_tracker_type").selected_text(f.kind.label()).show_ui(ui, |ui| {
+            egui::ComboBox::from_id_salt("dex_tracker_type").selected_text(f.kind.label()).show_ui(ui, |ui| {
                 for k in ColumnType::ALL {
                     ui.selectable_value(&mut f.kind, k, k.label());
                 }
