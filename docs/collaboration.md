@@ -104,7 +104,13 @@ on its own, as their Windows account: nobody creates an account or types a passw
   `templates/` folder) and your own (`%APPDATA%\Dexterity Sheets\Templates`). Creating from a
   template makes a new, unsaved copy; a template's next version never changes it. Administrators
   publish (Templates window › Save as template › Office library), give a category, a description
-  and optionally what it is required for, and remove templates (kept in `trash/templates`).
+  and optionally what it is required for and a default Quality Check profile, and remove
+  templates (kept in `trash/templates`).
+- **Quality Check profiles.** Administrators publish named lists of checks (Quality Check ›
+  Manage profiles › Office library); everyone can run them. They are in the server's
+  `qc-profiles/` folder, each publish of a name is its next version, and removed ones are kept in
+  `trash/qc-profiles`. A shared workbook made from a template with a default profile runs that
+  profile when an automation rule runs a quality check.
 - **Automation rules.** Share › Automation rules… on a shared workbook (its creator or an
   administrator). The server keeps them in `books/<id>/automation.json` and runs them itself:
   on a schedule (every day or one weekday, at a time on the server's clock, checked every half
@@ -206,6 +212,7 @@ trash/                        deleted workbooks
 updates/                      app installers offered to the PCs, their notes, releases.json
 update-source.json            where new versions are fetched from (absent = the official releases)
 templates/                    the office's approved templates
+qc-profiles/                  the office's Quality Check profiles (one file each)
 notices/<user>.jsonl          notifications waiting for people who were offline
 clients.json  feedback/  health.jsonl  adoption.json   the Server Manager's dashboard data
 ```

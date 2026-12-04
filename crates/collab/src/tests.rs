@@ -13,6 +13,7 @@ use crate::proto::{BookInfo, ClientMsg, ServerMsg};
 use crate::sync::{self, SharedDoc};
 
 mod project;
+mod qcprofiles;
 
 fn wb(s: &Session) -> Arc<Workbook> {
     s.active().expect("doc").wb.clone()
@@ -1039,6 +1040,7 @@ fn only_administrators_publish_templates_and_users_hear_of_new_versions() {
             category: "Registers".into(),
             description: "Doc no, revision, status, responsible".into(),
             mandatory: "Client submissions".into(),
+            default_profile: String::new(),
             sha256: Some(crate::proto::sha256_hex(&bytes)),
             xlsx: crate::proto::b64(&bytes),
         });

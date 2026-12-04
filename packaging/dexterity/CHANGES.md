@@ -9,6 +9,8 @@ its newest changes); the release notes on GitHub list every one of them with its
 
 ## Unreleased
 
+- **Quality Check profiles.** A profile is a named list of checks, kept as yours (`%APPDATA%\Dexterity Sheets\QcProfiles`) or in the office library on the server, where an administrator publishes it and it gets a new version each time. Quality Check has a Profile list in its results window (and `data.qualityCheck {profile}`); a check that names a column your register does not have is reported as not run and the others still run. A template can name a default profile: a workbook made from it runs that profile, and so does the server's automation rule.
+- **Required template.** A workbook made from a template now records which one and its version (File › Info shows it, and Excel shows it as a custom property). When the workbook has a project and the office marks a template as required for its kind of tracker, a workbook that did not start from that template shows a yellow bar and one Quality Check finding. It is a warning only: nothing is blocked, and a workbook with no record of where it came from is left alone.
 - File › Info shows the workbook's **Project** (its job number). It suggests the number from the folder the file is in, and from Project Opener, but sets nothing until you press Confirm; with two numbers it lists both and chooses neither. The tag is saved in the file (Excel shows it as the custom property Project), appears in the status bar, and the office server keeps a copy so other features can list the workbooks of one project.
 
 ## 1.7.7 · 24 November 2026

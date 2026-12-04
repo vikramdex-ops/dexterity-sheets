@@ -93,6 +93,8 @@ pub struct Collab {
     pub templates: crate::dex_ui::templates::Templates,
     /// The project tag and the server's list of workbooks by project (`dex_ui::project`).
     pub project: crate::dex_ui::project::ProjectUi,
+    /// Quality Check profiles and the required-template check (`dex_ui::qc`).
+    pub qc: crate::dex_ui::qc::QcUi,
     /// Automation rules of the shared workbook (`dex_ui::automation`).
     pub automation: crate::dex_ui::automation::Automation,
     /// Highlight Row/Column's remembered setting (`dex_ui::highlight`).
@@ -793,6 +795,7 @@ fn message(app: &mut SheetApp, m: ServerMsg) {
         },
         ServerMsg::Notice { notice } => crate::dex_ui::share::notice(app, notice),
         ServerMsg::Templates { templates } => crate::dex_ui::templates::on_list(app, templates),
+        ServerMsg::QcProfiles { profiles } => crate::dex_ui::qc::on_profiles(app, profiles),
         ServerMsg::ProjectBooks { project, books } => crate::dex_ui::project::on_project_books(app, project, books),
         ServerMsg::People { people } => crate::dex_ui::people::on_people(app, people),
         ServerMsg::Assigned { items } => crate::dex_ui::people::on_assigned(app, items),
@@ -2373,6 +2376,7 @@ pub fn update_badge(app: &mut SheetApp, ui: &mut Ui, t: &Tokens) {
         crate::dex_ui::share::windows(app, ui.ctx());
         crate::dex_ui::suite::windows(app, ui.ctx());
         crate::dex_ui::tools::windows(app, ui.ctx());
+        crate::dex_ui::qc::windows(app, ui.ctx());
         crate::dex_ui::templates::window(app, ui.ctx());
         crate::dex_ui::automation::window(app, ui.ctx());
         crate::dex_ui::people::windows(app, ui.ctx());
