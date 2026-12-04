@@ -246,7 +246,14 @@ pub fn compute(wb: &Workbook, audit: impl Iterator<Item = Change>, from: i64, to
             (Some(d), Some(f), Some(t), Some(done)) => Some(overdue_rows(wb, col, d, done, f, t, &last_date_edit)),
             _ => None,
         };
-        out.columns.push(MovedColumn { sheet: col.sheet.clone(), column: col_to_letters(col.column), header: col.header.clone(), values: col.values.clone(), groups: gs, overdue });
+        out.columns.push(MovedColumn {
+            sheet: col.sheet.clone(),
+            column: col_to_letters(col.column),
+            header: col.header.clone(),
+            values: col.values.clone(),
+            groups: gs,
+            overdue,
+        });
     }
     out
 }
@@ -256,7 +263,15 @@ fn key_text(wb: &Workbook, sheet: &str, row: u32) -> String {
     wb.sheets.iter().find(|s| s.name == sheet).and_then(|s| s.cells.get(CellRef::new(row, k.column))).map(|c| text_of(&c.value)).unwrap_or_default()
 }
 
-fn overdue_rows(wb: &Workbook, status: &TrackerColumn, date: &TrackerColumn, done: &str, from_day: i64, to_day: i64, last: &HashMap<(String, CellRef), (String, i64)>) -> Overdue {
+fn overdue_rows(
+    wb: &Workbook,
+    status: &TrackerColumn,
+    date: &TrackerColumn,
+    done: &str,
+    from_day: i64,
+    to_day: i64,
+    last: &HashMap<(String, CellRef), (String, i64)>,
+) -> Overdue {
     let mut o = Overdue { date_header: date.header.clone(), date_column: col_to_letters(date.column), done: done.to_string(), rows: Vec::new() };
     let Some(sheet) = wb.sheets.iter().find(|s| s.name == status.sheet) else { return o };
     let mut rows: Vec<(u32, OverdueRow)> = Vec::new();
@@ -274,7 +289,18 @@ fn overdue_rows(wb: &Workbook, status: &TrackerColumn, date: &TrackerColumn, don
             continue;
         }
         let (display, time) = last.get(&(status.sheet.clone(), at)).cloned().unwrap_or_default();
-        rows.push((at.row, OverdueRow { cell: at.a1(), key: key_text(wb, &status.sheet, at.row), due: serial_text(due), status: state, user: String::new(), display, time }));
+        rows.push((
+            at.row,
+            OverdueRow {
+                cell: at.a1(),
+                key: key_text(wb, &status.sheet, at.row),
+                due: serial_text(due),
+                status: state,
+                user: String::new(),
+                display,
+                time,
+            },
+        ));
     }
     rows.sort_by_key(|(r, _)| *r);
     o.rows = rows.into_iter().map(|(_, r)| r).collect();

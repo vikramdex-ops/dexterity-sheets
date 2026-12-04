@@ -190,7 +190,8 @@ fn the_export_table_holds_the_same_rows_as_the_counts() {
     let (from, to) = period();
     let m = ask(&a, &id, from, to);
     let table = m.table();
-    let counted: usize = m.columns.iter().map(|c| c.groups.iter().map(|g| g.rows.len()).sum::<usize>() + c.overdue.as_ref().map_or(0, |o| o.rows.len())).sum();
+    let counted: usize =
+        m.columns.iter().map(|c| c.groups.iter().map(|g| g.rows.len()).sum::<usize>() + c.overdue.as_ref().map_or(0, |o| o.rows.len())).sum();
     assert_eq!(table.len() - 1, counted);
     assert_eq!(table[0][0], "Sheet");
     assert!(table.iter().any(|r| r[2] == "Status change" && r[5] == "Open" && r[6] == "IFC" && r[4] == "B2"));

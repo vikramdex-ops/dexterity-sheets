@@ -338,7 +338,9 @@ fn show_changes(_: &mut Session, _: &Json) -> Result<Json> {
 /// The answer comes from the office server (`Server::status_transitions`); the app window asks it
 /// and runs this so the step is journaled. Headless callers get where it is.
 fn what_moved(_: &mut Session, _: &Json) -> Result<Json> {
-    Ok(json!({"pane": "whatMoved", "note": "What Moved counts a shared workbook's status changes from the office server's history; it needs the desktop app signed in to the office server and a shared workbook"}))
+    Ok(
+        json!({"pane": "whatMoved", "note": "What Moved counts a shared workbook's status changes from the office server's history; it needs the desktop app signed in to the office server and a shared workbook"}),
+    )
 }
 
 /// The detail spans of the sheet's summary formulas, as `(first, last)` lines. A summary formula

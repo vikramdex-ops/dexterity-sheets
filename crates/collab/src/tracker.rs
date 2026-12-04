@@ -54,7 +54,8 @@ pub fn check_patch(wb: &Workbook, mut patch: WbPatch, user: &str, admin: bool, p
                 continue;
             }
             let old = sheet.cells.get(at);
-            let (old_value, old_formula) = (old.map(|c| c.value.clone()).unwrap_or_default(), old.and_then(|c| c.formula.as_ref().map(|f| f.text.clone())));
+            let (old_value, old_formula) =
+                (old.map(|c| c.value.clone()).unwrap_or_default(), old.and_then(|c| c.formula.as_ref().map(|f| f.text.clone())));
             let (new_value, new_formula) = match &ch.cell {
                 Some(n) => (n.v.clone(), n.f.as_ref().map(|f| f.text.clone())),
                 None => (Value::Empty, None),
@@ -124,7 +125,8 @@ pub fn check_patch(wb: &Workbook, mut patch: WbPatch, user: &str, admin: bool, p
 
 /// Whether applying the patch leaves the rules of every column this person may not edit as they were.
 fn rules_may_change(wb: &Workbook, patch: &WbPatch, who: &Actor) -> bool {
-    let restricted: BTreeMap<String, TrackerColumn> = tracker_columns(wb).into_iter().filter(|c| c.editors.is_restricted() && !engine::may_edit(c, who)).map(|c| (c.id.clone(), c)).collect();
+    let restricted: BTreeMap<String, TrackerColumn> =
+        tracker_columns(wb).into_iter().filter(|c| c.editors.is_restricted() && !engine::may_edit(c, who)).map(|c| (c.id.clone(), c)).collect();
     if restricted.is_empty() {
         return true;
     }

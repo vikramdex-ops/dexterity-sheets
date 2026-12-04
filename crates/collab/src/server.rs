@@ -1512,7 +1512,20 @@ impl State {
         let now = now_ms();
         self.books.insert(
             id.to_string(),
-            Book { meta, wb, snapshot_seq, snapshot: Arc::new(bytes), tail, log, audit, last_edits, writes, last_version: now, touched: now, moved: HashMap::new() },
+            Book {
+                meta,
+                wb,
+                snapshot_seq,
+                snapshot: Arc::new(bytes),
+                tail,
+                log,
+                audit,
+                last_edits,
+                writes,
+                last_version: now,
+                touched: now,
+                moved: HashMap::new(),
+            },
         );
         Ok(())
     }

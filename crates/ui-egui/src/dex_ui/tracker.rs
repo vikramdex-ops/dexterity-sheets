@@ -308,7 +308,10 @@ pub fn window(app: &mut SheetApp, ctx: &egui::Context) {
                 app.after_engine();
                 let bad = r.get("existingInvalid").and_then(Json::as_array).map_or(0, Vec::len);
                 if bad > 0 {
-                    app.toast = Some((format!("Guarded. {bad} cell(s) already break the rule and were left as they are (Data › Circle Invalid Data shows them)."), crate::now_ms()));
+                    app.toast = Some((
+                        format!("Guarded. {bad} cell(s) already break the rule and were left as they are (Data › Circle Invalid Data shows them)."),
+                        crate::now_ms(),
+                    ));
                 }
                 return;
             }
@@ -391,7 +394,10 @@ pub fn paint(p: &Painter, geo: &Geo, sh: &Sheet, app: &SheetApp, rows: (u32, u32
     }
     let t = Tokens::get(p.ctx());
     let hover = p.ctx().pointer_hover_pos();
-    for c in cols_guarded.iter().filter(|c| c.sheet == sh.name && c.header_row >= rows.0 && c.header_row <= rows.1 && c.column >= cols.0 && c.column <= cols.1) {
+    for c in cols_guarded
+        .iter()
+        .filter(|c| c.sheet == sh.name && c.header_row >= rows.0 && c.header_row <= rows.1 && c.column >= cols.0 && c.column <= cols.1)
+    {
         let r = geo.cell_rect(sh, CellRef::new(c.header_row, c.column));
         if r.width() < 14.0 || r.height() < 10.0 {
             continue;
@@ -401,7 +407,13 @@ pub fn paint(p: &Painter, geo: &Geo, sh: &Sheet, app: &SheetApp, rows: (u32, u32
         shield(p, tl, side, if c.editors.is_restricted() { t.accent_dark } else { t.accent }, t.on_accent);
         let area = egui::Rect::from_min_size(tl, vec2(side, side)).expand(2.0);
         if hover.is_some_and(|h| area.contains(h)) && p.clip_rect().contains(hover.unwrap_or_default()) {
-            egui::Tooltip::always_open(p.ctx().clone(), p.layer_id(), egui::Id::unique(("dex_tracker_tip", c.id.as_str())), egui::PopupAnchor::Pointer).show(|ui| {
+            egui::Tooltip::always_open(
+                p.ctx().clone(),
+                p.layer_id(),
+                egui::Id::unique(("dex_tracker_tip", c.id.as_str())),
+                egui::PopupAnchor::Pointer,
+            )
+            .show(|ui| {
                 ui.label(RichText::new(format!("Tracker Column: {}", c.name())).strong());
                 ui.label(c.describe());
             });

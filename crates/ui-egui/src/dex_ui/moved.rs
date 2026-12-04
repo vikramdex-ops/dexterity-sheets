@@ -160,13 +160,22 @@ pub fn export_rows(app: &mut SheetApp, m: &Moved) -> Result<usize, String> {
 
 /// Review ▸ What Moved.
 pub fn review_button(app: &mut SheetApp, ui: &mut Ui) {
-    if small_button(ui, Icon::Clock, "What Moved", "Status changes of this shared workbook's guarded columns this week, and what became overdue", false).clicked() {
+    if small_button(
+        ui,
+        Icon::Clock,
+        "What Moved",
+        "Status changes of this shared workbook's guarded columns this week, and what became overdue",
+        false,
+    )
+    .clicked()
+    {
         app.run_or_alert("review.whatMoved", json!({}));
     }
 }
 
 fn count_line(c: &MovedColumn) -> String {
-    let mut parts: Vec<String> = c.groups.iter().map(|g| format!("{} {} → {}{}", g.rows.len(), g.shown_from(), g.to, if g.reopened { " (reopened)" } else { "" })).collect();
+    let mut parts: Vec<String> =
+        c.groups.iter().map(|g| format!("{} {} → {}{}", g.rows.len(), g.shown_from(), g.to, if g.reopened { " (reopened)" } else { "" })).collect();
     if let Some(o) = &c.overdue
         && !o.rows.is_empty()
     {
@@ -212,7 +221,11 @@ pub fn window(app: &mut SheetApp, ctx: &egui::Context) {
             app.collab.moved.report = None;
         }
         ask(app, &book, from, to);
-        ui.label(RichText::new(format!("{} to {}", stamp(from).split(' ').next().unwrap_or(""), stamp(to - 1).split(' ').next().unwrap_or(""))).color(t.text_dim).small());
+        ui.label(
+            RichText::new(format!("{} to {}", stamp(from).split(' ').next().unwrap_or(""), stamp(to - 1).split(' ').next().unwrap_or("")))
+                .color(t.text_dim)
+                .small(),
+        );
         let report = app.collab.moved.report.as_ref().filter(|(b, f, tt, _)| *b == book && (*f, *tt) == (from, to)).map(|r| r.3.clone());
         ui.horizontal(|ui| {
             let ready = report.is_some();
@@ -262,7 +275,12 @@ pub fn window(app: &mut SheetApp, ctx: &egui::Context) {
                     });
                 }
                 if let Some(o) = c.overdue.as_ref().filter(|o| !o.rows.is_empty()) {
-                    let title = format!("{} newly overdue (date in {}, status not {})", o.rows.len(), if o.date_header.is_empty() { o.date_column.clone() } else { o.date_header.clone() }, o.done);
+                    let title = format!(
+                        "{} newly overdue (date in {}, status not {})",
+                        o.rows.len(),
+                        if o.date_header.is_empty() { o.date_column.clone() } else { o.date_header.clone() },
+                        o.done
+                    );
                     egui::CollapsingHeader::new(title).id_salt(("overdue", ci)).show(ui, |ui| {
                         for r in &o.rows {
                             ui.horizontal(|ui| {
