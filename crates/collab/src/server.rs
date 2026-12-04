@@ -31,8 +31,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::patch::{self, CellData, WbPatch};
 use crate::proto::{
-    self, Access, BookInfo, Change, ClientMsg, Conflict, DeviceInfo, DeviceStatus, FileSource, LastEdit, Logged, Notice, Peer, ProfileInfo, Role,
-    QcProfile, Rule, ServerMsg, TemplateInfo, UpdateInfo, UserInfo, VersionInfo,
+    self, Access, BookInfo, Change, ClientMsg, Conflict, DeviceInfo, DeviceStatus, FileSource, LastEdit, Logged, Notice, Peer, ProfileInfo,
+    QcProfile, Role, Rule, ServerMsg, TemplateInfo, UpdateInfo, UserInfo, VersionInfo,
 };
 use crate::proto::{Assignment, PersonInfo};
 use crate::tasks::{self, MentionRecord};
@@ -2326,13 +2326,31 @@ impl State {
         let time = now_ms();
         if let Some(b) = self.books.get_mut(&book) {
             b.meta.project = project.clone();
-            let change = Change { seq: b.meta.seq, time, user: user.clone(), display, sheet: String::new(), cell: String::new(), old: format!("Project: {old}"), new: format!("Project: {project}") };
+            let change = Change {
+                seq: b.meta.seq,
+                time,
+                user: user.clone(),
+                display,
+                sheet: String::new(),
+                cell: String::new(),
+                old: format!("Project: {old}"),
+                new: format!("Project: {project}"),
+            };
             if let Ok(l) = serde_json::to_string(&change) {
                 let _ = writeln!(b.audit, "{l}");
                 let _ = b.audit.flush();
             }
         } else if let Ok(mut f) = open_log(&self.book_dir(&book).join("audit.jsonl")) {
-            let change = Change { seq: m.seq, time, user: user.clone(), display, sheet: String::new(), cell: String::new(), old: format!("Project: {old}"), new: format!("Project: {project}") };
+            let change = Change {
+                seq: m.seq,
+                time,
+                user: user.clone(),
+                display,
+                sheet: String::new(),
+                cell: String::new(),
+                old: format!("Project: {old}"),
+                new: format!("Project: {project}"),
+            };
             if let Ok(l) = serde_json::to_string(&change) {
                 let _ = writeln!(f, "{l}");
             }
@@ -2679,7 +2697,9 @@ impl State {
                             let total = r.get("total").and_then(serde_json::Value::as_u64).unwrap_or(0);
                             match (&profile, &wanted) {
                                 (Some(p), _) => found.push(format!("{total} quality issue(s) by the profile \"{}\"", p.name)),
-                                (None, Some(n)) => found.push(format!("{total} quality issue(s) (the profile \"{n}\" is not in the office library: the standard check ran)")),
+                                (None, Some(n)) => found.push(format!(
+                                    "{total} quality issue(s) (the profile \"{n}\" is not in the office library: the standard check ran)"
+                                )),
                                 (None, None) => found.push(format!("{total} quality issue(s)")),
                             }
                             for i in r.get("issues").and_then(serde_json::Value::as_array).into_iter().flatten().take(500) {

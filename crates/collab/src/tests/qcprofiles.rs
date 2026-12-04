@@ -94,7 +94,8 @@ fn a_template_keeps_its_default_profile_and_the_server_runs_it_for_a_workbook_ma
     // A register with a repeated document number, made from that template (it names the profile).
     let mut s = Session::new();
     s.new_workbook();
-    s.execute("range.setValues", json!({"range": "A1", "values": [["Doc No", "Status"], ["D-1", "Open"], ["D-1", "Open"], ["D-2", "Open"]]})).expect("values");
+    s.execute("range.setValues", json!({"range": "A1", "values": [["Doc No", "Status"], ["D-1", "Open"], ["D-1", "Open"], ["D-2", "Open"]]}))
+        .expect("values");
     let mut w: Workbook = (*wb(&s)).clone();
     gridcraft_engine::cmd::dex::provenance::set_template_record(
         &mut w,

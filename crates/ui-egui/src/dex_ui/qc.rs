@@ -80,7 +80,11 @@ fn read_personal(dir: Option<PathBuf>) -> Vec<Personal> {
                     let j: Json = serde_json::from_slice(&std::fs::read(&p).ok()?).ok()?;
                     let rules = j.get("rules")?.clone();
                     qcprofile::validate_rules(&rules).ok()?;
-                    let name = j.get("name").and_then(Json::as_str).map(str::to_string).or_else(|| p.file_stem().map(|s| s.to_string_lossy().into_owned()))?;
+                    let name = j
+                        .get("name")
+                        .and_then(Json::as_str)
+                        .map(str::to_string)
+                        .or_else(|| p.file_stem().map(|s| s.to_string_lossy().into_owned()))?;
                     Some(Personal { name, description: j.get("description").and_then(Json::as_str).unwrap_or_default().to_string(), rules })
                 })
                 .take(500)
@@ -186,7 +190,11 @@ pub fn quality_check(app: &mut SheetApp, p: &Json) -> Result<Json, String> {
             None if asked_for => {
                 return Err(format!(
                     "no Quality Check profile \"{name}\": it is not one of yours (qc.profiles lists them){}",
-                    if app.collab.signed_in() { " and the office library does not have it" } else { ", and you are not connected to the office server (File › Shared), which keeps the office's" }
+                    if app.collab.signed_in() {
+                        " and the office library does not have it"
+                    } else {
+                        ", and you are not connected to the office server (File › Shared), which keeps the office's"
+                    }
                 ));
             }
             None => {
@@ -276,7 +284,9 @@ pub fn run_command(app: &mut SheetApp, id: &str, p: &Json) -> Option<Result<Json
             let Some(dir) = app.collab.qc.personal_dir() else { return Some(Err("no folder for personal profiles".into())) };
             let path = dir.join(format!("{name}.json"));
             if path.exists() && !flag("overwrite") {
-                return Some(Err(format!("You already have a profile named \"{name}\": give this one another name, or pass `overwrite: true` to replace it.")));
+                return Some(Err(format!(
+                    "You already have a profile named \"{name}\": give this one another name, or pass `overwrite: true` to replace it."
+                )));
             }
             let body = serde_json::to_vec_pretty(&json!({"name": name, "description": description, "rules": rules})).unwrap_or_default();
             std::fs::create_dir_all(&dir)
@@ -300,9 +310,10 @@ pub fn run_command(app: &mut SheetApp, id: &str, p: &Json) -> Option<Result<Json
             let file = std::fs::read_dir(&dir).ok().and_then(|rd| {
                 rd.flatten().map(|e| e.path()).find(|p| {
                     p.extension().is_some_and(|x| x.eq_ignore_ascii_case("json"))
-                        && std::fs::read(p).ok().and_then(|b| serde_json::from_slice::<Json>(&b).ok()).is_some_and(|j| {
-                            j.get("name").and_then(Json::as_str).is_some_and(|n| n.eq_ignore_ascii_case(name.trim()))
-                        })
+                        && std::fs::read(p)
+                            .ok()
+                            .and_then(|b| serde_json::from_slice::<Json>(&b).ok())
+                            .is_some_and(|j| j.get("name").and_then(Json::as_str).is_some_and(|n| n.eq_ignore_ascii_case(name.trim())))
                 })
             });
             match file {
@@ -321,21 +332,24 @@ pub fn picker(app: &mut SheetApp, ui: &mut Ui, shown: &Json) -> Option<String> {
     let mut pick: Option<String> = None;
     ui.horizontal(|ui| {
         ui.label("Profile");
-        craft_ui::ComboBox::from_id_salt("dex_qc_profile").selected_text(current.clone().unwrap_or_else(|| "Standard checks".into())).show_ui(ui, |ui| {
-            if ui.selectable_label(current.is_none(), "Standard checks").clicked() {
-                pick = Some(String::new());
-            }
-            for m in read_personal(app.collab.qc.personal_dir()) {
-                if ui.selectable_label(current.as_deref() == Some(m.name.as_str()), format!("{} (mine)", m.name)).clicked() {
-                    pick = Some(m.name);
+        craft_ui::ComboBox::from_id_salt("dex_qc_profile").selected_text(current.clone().unwrap_or_else(|| "Standard checks".into())).show_ui(
+            ui,
+            |ui| {
+                if ui.selectable_label(current.is_none(), "Standard checks").clicked() {
+                    pick = Some(String::new());
                 }
-            }
-            for o in &app.collab.qc.office {
-                if ui.selectable_label(current.as_deref() == Some(o.name.as_str()), format!("{} (office)", o.name)).clicked() {
-                    pick = Some(o.name.clone());
+                for m in read_personal(app.collab.qc.personal_dir()) {
+                    if ui.selectable_label(current.as_deref() == Some(m.name.as_str()), format!("{} (mine)", m.name)).clicked() {
+                        pick = Some(m.name);
+                    }
                 }
-            }
-        });
+                for o in &app.collab.qc.office {
+                    if ui.selectable_label(current.as_deref() == Some(o.name.as_str()), format!("{} (office)", o.name)).clicked() {
+                        pick = Some(o.name.clone());
+                    }
+                }
+            },
+        );
         if ui.button("Manage profiles…").clicked() {
             app.collab.qc.window = true;
         }
@@ -443,7 +457,8 @@ pub fn windows(app: &mut SheetApp, ctx: &egui::Context) {
         }
         Some(("save", _)) => {
             let q = &app.collab.qc;
-            let (name, description, text, office, overwrite) = (q.name.clone(), q.description.clone(), q.rules.clone(), q.as_office && admin, q.overwrite);
+            let (name, description, text, office, overwrite) =
+                (q.name.clone(), q.description.clone(), q.rules.clone(), q.as_office && admin, q.overwrite);
             let rules: Result<Json, String> = serde_json::from_str(&text).map_err(|e| format!("The checks are not valid JSON: {e}"));
             let r = rules.and_then(|rules| {
                 let p = json!({"name": name, "description": description, "rules": rules, "office": office, "overwrite": overwrite});
@@ -522,7 +537,10 @@ pub fn info_rows(app: &mut SheetApp, ui: &mut Ui) {
         let r = ui.add(egui::TextEdit::singleline(edit).hint_text("e.g. Line List").desired_width(180.0));
         let typed = edit.trim().to_string();
         let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-        if (ui.add_enabled(!typed.is_empty(), egui::Button::new("Set kind")).on_disabled_hover_text("Type the kind of tracker first").clicked() || enter) && !typed.is_empty() {
+        if (ui.add_enabled(!typed.is_empty(), egui::Button::new("Set kind")).on_disabled_hover_text("Type the kind of tracker first").clicked()
+            || enter)
+            && !typed.is_empty()
+        {
             set = Some(typed);
         }
         if kind.is_some() && ui.button("Clear kind").clicked() {
@@ -567,7 +585,13 @@ mod tests {
     #[test]
     fn the_tracker_type_comes_from_the_first_required_for_kind() {
         let mut wb = Workbook::new();
-        let t = TemplateInfo { id: "t".into(), name: "Line list".into(), mandatory: " Line List ; Valve list".into(), version: 3, ..TemplateInfo::default() };
+        let t = TemplateInfo {
+            id: "t".into(),
+            name: "Line list".into(),
+            mandatory: " Line List ; Valve list".into(),
+            version: 3,
+            ..TemplateInfo::default()
+        };
         stamp(&mut wb, Some(&t), "");
         assert_eq!(provenance::tracker_type(&wb).as_deref(), Some("Line List"));
         assert_eq!(provenance::template_record(&wb).map(|r| (r.id, r.version)), Some(("t".to_string(), Some(3))));

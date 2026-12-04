@@ -33,7 +33,14 @@ fn checks(r: &Json) -> Vec<String> {
 }
 
 fn required_template() -> TemplateInfo {
-    TemplateInfo { id: "line-list-v3".into(), name: "Line list v3".into(), version: 3, mandatory: "Line List".into(), default_profile: "Line list QC".into(), ..TemplateInfo::default() }
+    TemplateInfo {
+        id: "line-list-v3".into(),
+        name: "Line list v3".into(),
+        version: 3,
+        mandatory: "Line List".into(),
+        default_profile: "Line list QC".into(),
+        ..TemplateInfo::default()
+    }
 }
 
 /// A workbook made the way File > New does it (`qc::stamp`), opened next to the blank one.
@@ -84,7 +91,10 @@ fn a_workbook_made_from_a_template_runs_its_default_profile_when_it_is_available
     let mut h = harness("default");
     open_made_from(&mut h, Some(&required_template()), "");
     let p = h.state_mut().run("workbook.provenance", json!({})).unwrap();
-    assert_eq!((p["template"]["name"].as_str(), p["template"]["version"].as_u64(), p["defaultProfile"].as_str()), (Some("Line list v3"), Some(3), Some("Line list QC")));
+    assert_eq!(
+        (p["template"]["name"].as_str(), p["template"]["version"].as_u64(), p["defaultProfile"].as_str()),
+        (Some("Line list v3"), Some(3), Some("Line list QC"))
+    );
     assert_eq!(p["trackerType"], "Line List", "the template's first required-for kind");
     // The profile is not here yet: the standard checks run and the result says so.
     let r = h.state_mut().run("data.qualityCheck", json!({})).unwrap();

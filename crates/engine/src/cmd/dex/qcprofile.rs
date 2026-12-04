@@ -123,11 +123,8 @@ mod tests {
     fn session() -> Session {
         let mut s = Session::new();
         s.new_workbook();
-        s.execute(
-            "range.setValues",
-            json!({"range": "A1", "values": [["Doc No", "Status"], ["D-1", "Open"], ["D-1", "Open"], ["", "Open"]]}),
-        )
-        .unwrap();
+        s.execute("range.setValues", json!({"range": "A1", "values": [["Doc No", "Status"], ["D-1", "Open"], ["D-1", "Open"], ["", "Open"]]}))
+            .unwrap();
         s
     }
 

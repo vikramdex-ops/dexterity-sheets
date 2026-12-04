@@ -135,7 +135,9 @@ pub fn check_required_template(wb: &Workbook, library: &[Required]) -> Json {
     let Some(first) = needed.first() else { return na(&format!("no template is required for {kind} trackers")) };
     let req = json!({"id": first.id, "name": first.name, "version": first.version});
     match template_record(wb) {
-        None => json!({"status": "templateUnknown", "kind": kind, "required": req, "reason": "this workbook has no record of the template it was made from"}),
+        None => {
+            json!({"status": "templateUnknown", "kind": kind, "required": req, "reason": "this workbook has no record of the template it was made from"})
+        }
         Some(r) if needed.iter().any(|t| !r.id.is_empty() && t.id == r.id) => {
             json!({"status": "ok", "kind": kind, "required": req, "madeFrom": {"id": r.id, "name": r.name, "version": r.version}})
         }
