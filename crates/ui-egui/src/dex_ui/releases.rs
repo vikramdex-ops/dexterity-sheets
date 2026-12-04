@@ -61,7 +61,14 @@ pub struct Prefs {
 
 impl Default for Prefs {
     fn default() -> Prefs {
-        Prefs { channel: String::new(), share_usage: true, last_version: String::new(), rolled_back_from: None, github_updates: true, open_my_trackers: false }
+        Prefs {
+            channel: String::new(),
+            share_usage: true,
+            last_version: String::new(),
+            rolled_back_from: None,
+            github_updates: true,
+            open_my_trackers: false,
+        }
     }
 }
 

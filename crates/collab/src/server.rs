@@ -2052,7 +2052,9 @@ impl State {
             .map(|s| s.name.clone())
             .ok_or_else(|| Error::Denied(format!("there is no sheet \"{}\"", sheet.trim())))?;
         let Some(kc) = tracker::key_column(wb, &sheet) else {
-            return Err(Error::Denied(format!("\"{sheet}\" has no Key column: set one in Data \u{203a} Tracker Column first, so an item can be followed by its key")));
+            return Err(Error::Denied(format!(
+                "\"{sheet}\" has no Key column: set one in Data \u{203a} Tracker Column first, so an item can be followed by its key"
+            )));
         };
         let wanted = watch::norm(key);
         if wanted.is_empty() {
@@ -2068,7 +2070,13 @@ impl State {
         if self.watches.of(user).len() >= watch::WATCHES_MAX {
             return Err(Error::Denied(format!("you already watch {} items, the most there can be: stop watching some first", watch::WATCHES_MAX)));
         }
-        let added = self.watches.add(watch::Entry { user: user.to_string(), book: book.to_string(), sheet: sheet.clone(), key: spelled.clone(), since: now_ms() })?;
+        let added = self.watches.add(watch::Entry {
+            user: user.to_string(),
+            book: book.to_string(),
+            sheet: sheet.clone(),
+            key: spelled.clone(),
+            since: now_ms(),
+        })?;
         log::info!("{book}: {user} watches {sheet}!{spelled}");
         Ok(if added { format!("You are watching {spelled}.") } else { format!("You already watch {spelled}.") })
     }
@@ -2506,13 +2514,33 @@ impl State {
         let time = now_ms();
         if let Some(b) = self.books.get_mut(&book) {
             b.meta.project = project.clone();
-            let change = Change { seq: b.meta.seq, time, user: user.clone(), display, sheet: String::new(), cell: String::new(), old: format!("Project: {old}"), new: format!("Project: {project}"), refused: None };
+            let change = Change {
+                seq: b.meta.seq,
+                time,
+                user: user.clone(),
+                display,
+                sheet: String::new(),
+                cell: String::new(),
+                old: format!("Project: {old}"),
+                new: format!("Project: {project}"),
+                refused: None,
+            };
             if let Ok(l) = serde_json::to_string(&change) {
                 let _ = writeln!(b.audit, "{l}");
                 let _ = b.audit.flush();
             }
         } else if let Ok(mut f) = open_log(&self.book_dir(&book).join("audit.jsonl")) {
-            let change = Change { seq: m.seq, time, user: user.clone(), display, sheet: String::new(), cell: String::new(), old: format!("Project: {old}"), new: format!("Project: {project}"), refused: None };
+            let change = Change {
+                seq: m.seq,
+                time,
+                user: user.clone(),
+                display,
+                sheet: String::new(),
+                cell: String::new(),
+                old: format!("Project: {old}"),
+                new: format!("Project: {project}"),
+                refused: None,
+            };
             if let Ok(l) = serde_json::to_string(&change) {
                 let _ = writeln!(f, "{l}");
             }
@@ -3158,7 +3186,8 @@ impl Server {
                     Vec::new()
                 }
             };
-            let overdue = tasks::load_assignments(&st.book_dir(&id)).iter().filter(|a| a.status != "done" && !a.due.is_empty() && a.due < today).count();
+            let overdue =
+                tasks::load_assignments(&st.book_dir(&id)).iter().filter(|a| a.status != "done" && !a.due.is_empty() && a.due < today).count();
             let qc = fs::read(st.book_dir(&id).join(QC_FILE))
                 .ok()
                 .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())

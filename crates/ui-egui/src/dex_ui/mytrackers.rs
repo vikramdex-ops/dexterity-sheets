@@ -62,7 +62,9 @@ pub fn run_command(app: &mut SheetApp, id: &str, p: &Json) -> Option<Result<Json
     }
     ask(app, p.get("refresh").and_then(Json::as_bool).unwrap_or(true));
     let signed_in = app.collab.signed_in();
-    Some(Ok(json!({"signedIn": signed_in, "summary": if signed_in { serde_json::to_value(&app.collab.my.summary).unwrap_or(Json::Null) } else { Json::Null }})))
+    Some(Ok(
+        json!({"signedIn": signed_in, "summary": if signed_in { serde_json::to_value(&app.collab.my.summary).unwrap_or(Json::Null) } else { Json::Null }}),
+    ))
 }
 
 fn all_empty(s: &MyTrackers) -> bool {
@@ -115,7 +117,10 @@ pub fn home_section(app: &mut SheetApp, ui: &mut Ui, page: &mut Option<Page>, cl
     ui.label(RichText::new("My trackers").font(crate::theme::ui_bold(15.0)).color(t.text));
     ui.add_space(8.0);
     if !app.collab.signed_in() {
-        ui.label(RichText::new("You are not signed in to the office server, so your assigned items, watched items and changes cannot be listed.").color(t.text_dim));
+        ui.label(
+            RichText::new("You are not signed in to the office server, so your assigned items, watched items and changes cannot be listed.")
+                .color(t.text_dim),
+        );
         if ui.link("Connect to the office server (File \u{203a} Shared)").clicked() {
             *page = Some(Page::Shared);
         }
@@ -149,7 +154,11 @@ pub fn home_section(app: &mut SheetApp, ui: &mut Ui, page: &mut Option<Page>, cl
             ask(app, true);
         }
         let mut on = app.collab.releases.prefs.open_my_trackers;
-        if ui.checkbox(&mut on, "Open My trackers at start-up").on_hover_text("Show this page when Dexterity Sheets starts and you are signed in").changed() {
+        if ui
+            .checkbox(&mut on, "Open My trackers at start-up")
+            .on_hover_text("Show this page when Dexterity Sheets starts and you are signed in")
+            .changed()
+        {
             app.collab.releases.prefs.open_my_trackers = on;
             crate::dex_ui::releases::save_prefs(&app.collab.releases.prefs);
         }

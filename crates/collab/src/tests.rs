@@ -15,8 +15,8 @@ use crate::sync::{self, SharedDoc};
 mod mytrackers;
 mod project;
 mod tracker;
-mod watch;
 mod trackers_api;
+mod watch;
 
 fn wb(s: &Session) -> Arc<Workbook> {
     s.active().expect("doc").wb.clone()

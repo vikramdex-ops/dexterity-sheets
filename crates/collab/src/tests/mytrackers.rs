@@ -25,7 +25,15 @@ fn day(offset: i64) -> String {
 
 /// Gives `who` an assignment and waits for the server's answer.
 fn assign(a: &Client, book: &str, who: &str, cell: &str, due: Option<String>) {
-    a.send(ClientMsg::Assign { book: book.into(), sheet: "Sheet1".into(), cell: cell.into(), user: who.into(), title: format!("Check {cell}"), due, status: None });
+    a.send(ClientMsg::Assign {
+        book: book.into(),
+        sheet: "Sheet1".into(),
+        cell: cell.into(),
+        user: who.into(),
+        title: format!("Check {cell}"),
+        due,
+        status: None,
+    });
     recv(a, |e| matches!(e, crate::client::Event::Message(ServerMsg::Ok { .. })));
 }
 
@@ -53,8 +61,11 @@ fn the_cards_match_their_sources_and_the_change_count_equals_edit_history_by_oth
     }
     b.send(ClientMsg::ListAssigned);
     let all = super::assigned(&b);
-    let want: Vec<(String, String, String)> =
-        all.iter().filter(|x| x.status != "done" && !x.due.is_empty() && x.due <= day(7)).map(|x| (x.sheet.clone(), x.cell.clone(), x.due.clone())).collect();
+    let want: Vec<(String, String, String)> = all
+        .iter()
+        .filter(|x| x.status != "done" && !x.due.is_empty() && x.due <= day(7))
+        .map(|x| (x.sheet.clone(), x.cell.clone(), x.due.clone()))
+        .collect();
     let card_a = my(&b, true);
     let got: Vec<(String, String, String)> = card_a.assigned.iter().map(|l| (l.sheet.clone(), l.cell.clone(), l.due.clone())).collect();
     assert_eq!(got, want, "the card is Assigned to Me item for item, narrowed to due soon");
@@ -79,7 +90,10 @@ fn the_cards_match_their_sources_and_the_change_count_equals_edit_history_by_oth
     // (b) Only the watched row, with the cell, who and how many.
     assert_eq!(s.watched.len(), 1, "{:?}", s.watched);
     let w = &s.watched[0];
-    assert_eq!((w.book.as_str(), w.sheet.as_str(), w.cell.as_str(), w.title.as_str(), w.detail.as_str(), w.count), (id.as_str(), "Sheet1", "B3", "L-2", "User A", 1));
+    assert_eq!(
+        (w.book.as_str(), w.sheet.as_str(), w.cell.as_str(), w.title.as_str(), w.detail.as_str(), w.count),
+        (id.as_str(), "Sheet1", "B3", "L-2", "User A", 1)
+    );
     // (d) Edit History's entries by others, without the refused one; B's own C4 is not there.
     b.send(ClientMsg::History { book: id.clone(), sheet: None, cell: None, user: None, limit: 100 });
     let history = match recv(&b, |e| matches!(e, crate::client::Event::Message(ServerMsg::History { .. }))) {
