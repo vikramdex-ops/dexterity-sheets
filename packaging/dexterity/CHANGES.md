@@ -11,6 +11,18 @@ its newest changes); the release notes on GitHub list every one of them with its
 
 - Data › Tracker Column…: guard a tracker column so it takes only a status from a list (typing `ifc` is stored as `IFC`), a date, a revision, a person, a document-number pattern or a number with its unit, and optionally only from the people who own it. A refused edit goes back to what it was on every PC, with a red note under the cell that says why; a pasted block applies what is valid and reports the rest once. One column per sheet can be the Key column (unique, never blank). Guarded headers show a shield with a tooltip. Excel opens the file with the drop-downs. Update every PC before you rely on it: an older app does not understand the server's refusal and reloads the workbook.
 
+## 1.7.8 · 4 December 2026
+
+- More fixes and improvements from official GridCraft (still GridCraft 0.19.1): 53 changes, the newest below. The release notes on GitHub list them all.
+- From GridCraft: XLSX: keep an unedited embedded chart's XML on save
+- From GridCraft: i18n: add Vietnamese (vi) interface translations
+- From GridCraft: cargo xtask bench: calculation benchmarks on fixed in-code workbooks
+- From GridCraft: Tables never hold merged cells, which Excel removes the table for on open
+- From GridCraft: i18n: Paste Special's Add and Text to Columns' Comma get their own keys
+- From GridCraft: Make HYPERLINK formula cells behave as clickable links
+- From GridCraft: Print: Print Selection in File > Print > Settings, several selected areas print one after the other
+- From GridCraft: Cap text at 32,767 characters like Excel
+
 ## 1.7.7 · 24 November 2026
 
 - More fixes and improvements from official GridCraft (still GridCraft 0.19.1): 7 changes, the newest below. The release notes on GitHub list them all.
