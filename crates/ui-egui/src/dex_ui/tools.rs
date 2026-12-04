@@ -465,7 +465,7 @@ fn rules_form(app: &mut SheetApp, ctx: &egui::Context) {
                 ui.separator();
                 ui.horizontal(|ui| {
                     ui.strong(format!("Rule {}", i + 1));
-                    craft_ui::ComboBox::from_id_salt(("qc_kind", i))
+                    egui::ComboBox::from_id_salt(("qc_kind", i))
                         .selected_text(if d.lookup { "Lookup must equal" } else { "Allowed combination" })
                         .show_ui(ui, |ui| {
                             ui.selectable_value(&mut d.lookup, false, "Allowed combination");
@@ -479,7 +479,7 @@ fn rules_form(app: &mut SheetApp, ctx: &egui::Context) {
                     egui::Grid::new(("qc_lookup", i)).num_columns(2).spacing(vec2(10.0, 4.0)).show(ui, |ui| {
                         for (label, value) in [("Key column", &mut d.key), ("Column that must equal the table", &mut d.column)] {
                             ui.label(label);
-                            craft_ui::ComboBox::from_id_salt((label, i)).selected_text(value.as_str()).show_ui(ui, |ui| {
+                            egui::ComboBox::from_id_salt((label, i)).selected_text(value.as_str()).show_ui(ui, |ui| {
                                 for h in &headers {
                                     ui.selectable_value(value, h.clone(), h);
                                 }
@@ -523,7 +523,7 @@ fn rules_form(app: &mut SheetApp, ctx: &egui::Context) {
                 });
                 ui.horizontal(|ui| {
                     ui.label("In workbook");
-                    craft_ui::ComboBox::from_id_salt(("qc_book", i))
+                    egui::ComboBox::from_id_salt(("qc_book", i))
                         .selected_text(if d.workbook.is_empty() { "This workbook" } else { d.workbook.as_str() })
                         .show_ui(ui, |ui| {
                             ui.selectable_value(&mut d.workbook, String::new(), "This workbook");
