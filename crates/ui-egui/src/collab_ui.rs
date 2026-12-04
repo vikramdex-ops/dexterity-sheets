@@ -712,7 +712,11 @@ fn message(app: &mut SheetApp, m: ServerMsg) {
         }
         ServerMsg::History { changes, .. } => app.collab.history.changes = changes,
         ServerMsg::Versions { versions, .. } => app.collab.versions = versions,
-        ServerMsg::Version { xlsx, .. } => {
+        ServerMsg::Version { version, xlsx, .. } => {
+            // An issued version fetched for Changes Since Issue is compared, not opened.
+            if crate::dex_ui::issued::on_version(app, &version, &xlsx) {
+                return;
+            }
             let title = app.collab.want_copy.take().unwrap_or_else(|| "Earlier version".into());
             match proto::unb64(&xlsx)
                 .map_err(|e| e.to_string())
@@ -2223,6 +2227,15 @@ pub fn versions_pane(app: &mut SheetApp, ui: &mut Ui) {
             let label = std::mem::take(&mut app.collab.version_label);
             app.collab.send(ClientMsg::SaveVersion { book: book.clone(), label });
         }
+        if ui
+            .add_enabled(online && can_edit, egui::Button::new("Mark as issued…"))
+            .on_hover_text("Keep the workbook as it is now as an issued version, with your name and the time. Changes Since Issue compares with it.")
+            .on_disabled_hover_text(if can_edit { offline_hint } else { "This workbook is open view-only" })
+            .clicked()
+        {
+            let label = std::mem::take(&mut app.collab.version_label);
+            app.collab.tools.issued.open_mark(&label);
+        }
     });
     if ui.small_button("Refresh").clicked() {
         app.collab.send(ClientMsg::Versions { book: book.clone() });
@@ -2233,6 +2246,9 @@ pub fn versions_pane(app: &mut SheetApp, ui: &mut Ui) {
             ui.vertical(|ui| {
                 ui.label(RichText::new(if v.label.is_empty() { "(no label)".to_string() } else { v.label.clone() }).strong());
                 ui.label(RichText::new(format!("{} · {} · edit {}", when(v.time), app.collab.display_of(&v.user), v.seq)).color(t.text_dim).small());
+                if let Some(i) = &v.issued {
+                    ui.label(RichText::new(format!("Issued: marked by {} on {}", app.collab.display_of(&i.by), when(i.time))).color(t.accent).small());
+                }
             });
         });
         ui.horizontal(|ui| {

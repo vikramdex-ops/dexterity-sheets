@@ -506,6 +506,80 @@ fn save_keeps_a_version_for_a_domain_account() {
     }
 }
 
+/// Mark as issued: the server keeps the workbook as a version flagged with who marked it and when,
+/// everyone who can open the workbook sees the flag, a view-only account cannot set it, and a
+/// label is required. An older app (which does not know the field) reads the same record.
+#[test]
+fn marking_a_version_as_issued_records_who_and_when_for_everyone() {
+    let lab = Lab::new("issued");
+    crate::server::set_profile(&lab.dir, r"office\lead", "Lead", crate::proto::Role::Editor).expect("lead");
+    crate::server::set_profile(&lab.dir, r"office\viewer", "Viewer", crate::proto::Role::Viewer).expect("viewer");
+    let a = lab.connect(r"office\lead");
+    share(&a, "Line list", &rich_workbook());
+    let r = Replica::opened(&a);
+    let book = r.sd.book.id.clone();
+    let before = crate::now_ms();
+    let label = "Rev B · IFC · 4 Dec";
+    a.send(ClientMsg::MarkIssued { book: book.clone(), label: label.into() });
+    let versions = match recv(&a, |e| matches!(e, crate::client::Event::Message(ServerMsg::Versions { .. } | ServerMsg::Error { .. }))) {
+        crate::client::Event::Message(ServerMsg::Versions { versions, .. }) => versions,
+        other => panic!("Mark as issued failed: {other:?}"),
+    };
+    let v = versions.iter().find(|v| v.issued.is_some()).expect("the issued version");
+    assert_eq!(v.label, label, "the label keeps its punctuation");
+    let who = v.issued.as_ref().expect("issued");
+    assert_eq!(who.by, r"office\lead");
+    assert_eq!(who.display, "Lead");
+    assert!(who.time >= before, "the time is when it was marked");
+
+    // A second person sees the same record, and can open that version as the baseline.
+    let b = lab.connect(r"office\viewer");
+    b.send(ClientMsg::Versions { book: book.clone() });
+    let seen = match recv(&b, |e| matches!(e, crate::client::Event::Message(ServerMsg::Versions { .. } | ServerMsg::Error { .. }))) {
+        crate::client::Event::Message(ServerMsg::Versions { versions, .. }) => versions,
+        other => panic!("the second client could not list versions: {other:?}"),
+    };
+    let theirs = seen.iter().find(|x| x.id == v.id).expect("the same version");
+    assert_eq!(theirs.issued, v.issued, "who and when are the server's, not the viewer's");
+    b.send(ClientMsg::GetVersion { book: book.clone(), version: v.id.clone() });
+    assert!(matches!(
+        recv(&b, |e| matches!(e, crate::client::Event::Message(ServerMsg::Version { .. } | ServerMsg::Error { .. }))),
+        crate::client::Event::Message(ServerMsg::Version { .. })
+    ));
+
+    // A view-only account cannot issue, and an empty label is refused.
+    b.send(ClientMsg::MarkIssued { book: book.clone(), label: "Rev C".into() });
+    assert!(matches!(
+        recv(&b, |e| matches!(e, crate::client::Event::Message(ServerMsg::Versions { .. } | ServerMsg::Error { .. }))),
+        crate::client::Event::Message(ServerMsg::Error { .. })
+    ));
+    a.send(ClientMsg::MarkIssued { book: book.clone(), label: "  ".into() });
+    assert!(matches!(
+        recv(&a, |e| matches!(e, crate::client::Event::Message(ServerMsg::Versions { .. } | ServerMsg::Error { .. }))),
+        crate::client::Event::Message(ServerMsg::Error { .. })
+    ));
+}
+
+/// An older app or server has no `issued` field: its records still read, and what is written for
+/// a version nobody issued is what it always was.
+#[test]
+fn the_issued_field_is_optional_in_both_directions() {
+    use crate::proto::VersionInfo;
+    let old = r#"{"id":"1-2-a","seq":2,"time":5,"user":"a","label":"automatic","size":9}"#;
+    let v: VersionInfo = serde_json::from_str(old).expect("a record from before issued versions");
+    assert!(v.issued.is_none());
+    assert!(!serde_json::to_string(&v).expect("json").contains("issued"), "an ordinary version is written as before");
+    // What an older app reads: the same record with an extra field it ignores.
+    #[derive(serde::Deserialize)]
+    struct Legacy {
+        id: String,
+        label: String,
+    }
+    let issued = VersionInfo { issued: Some(crate::proto::Issued { by: "a".into(), display: "A".into(), time: 7 }), ..v };
+    let l: Legacy = serde_json::from_str(&serde_json::to_string(&issued).expect("json")).expect("an older app reads it");
+    assert_eq!((l.id.as_str(), l.label.as_str()), ("1-2-a", "automatic"));
+}
+
 /// Tests A and B: a populated workbook, shared, is on the server's disk with its content and
 /// opens with that content for someone else, formatting and second sheet included.
 #[test]

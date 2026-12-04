@@ -9,6 +9,8 @@ its newest changes); the release notes on GitHub list every one of them with its
 
 ## Unreleased
 
+- Review › Versions › Mark as issued…: keep a shared workbook as it is now as an issued version, with a label such as "Rev B · IFC · 4 Dec". The server records who marked it and when, and everyone who opens the Versions pane sees it. View-only people cannot mark one. Older apps keep working: they simply do not show the mark.
+- Review › Changes Since Issue: compare the sheet with an issued version (the newest by default) or, for a workbook that is not shared, with a saved file. Pick the key column and it lists the rows added, removed and changed, each with Go to cell. A changed key shows as one removed and one added row, with "possibly renamed" when every other column matches; the two rows are never merged for you. A blank or repeated key stops the comparison and lists the rows. Tick "Also write a copy of the sheet with a Δ column" for a copy marked New, Changed: <columns> or Deleted, whose header names the baseline and its time, ready for the client export.
 - Data › Cross-check with Report…: compare a tracker range with a CSV or XLSX report from PDS, E3D or SP3D on a key column. It lists the rows only in the tracker, only in the report, and the cells that differ with both values as written (nothing is converted, so 6" and 150 show as different), each with Go to cell. Columns are paired by header name and can be changed; the pairing is saved in the spreadsheet per report type, so next week's report needs no re-pairing. A blank or repeated key stops the comparison and lists the rows. Export to sheet writes the result to a new sheet.
 
 ## 1.7.7 · 24 November 2026
