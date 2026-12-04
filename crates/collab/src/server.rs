@@ -36,7 +36,7 @@ use crate::proto::{
 };
 use crate::proto::{Assignment, PersonInfo};
 use crate::tasks::{self, MentionRecord};
-use crate::{Error, Result, auth, connect, identity, mention, now_ms};
+use crate::{Error, Result, auth, connect, digest, identity, mention, now_ms};
 
 /// This PC's network name, as links to its workbooks name it.
 fn host_name() -> String {
@@ -1853,6 +1853,17 @@ impl State {
                 let summary = self.run_rule(&book, &rule, None)?;
                 self.reply(conn, &ServerMsg::Ok { what: summary });
             }
+            ClientMsg::GetDigest => {
+                let p = digest::load(&self.dir).remove(&user).unwrap_or_default();
+                self.reply(conn, &ServerMsg::Digest { enabled: p.enabled, time: digest::time_of(&p).format("%H:%M").to_string() });
+            }
+            ClientMsg::SetDigest { enabled, time } => {
+                let time = digest::clean_time(&time).ok_or_else(|| Error::Denied("Type the digest time as HH:MM, for example 09:30.".into()))?;
+                let mut prefs = digest::load(&self.dir);
+                digest::set(&mut prefs, &user, enabled, &time, chrono::Local::now().naive_local());
+                digest::save(&self.dir, &prefs)?;
+                self.reply(conn, &ServerMsg::Digest { enabled, time });
+            }
             ClientMsg::ListTemplates => {
                 let templates = list_templates(&self.dir);
                 self.reply(conn, &ServerMsg::Templates { templates });
@@ -2538,6 +2549,100 @@ impl State {
         }
     }
 
+    /// The morning digests due at `now` (the server's clock, passed in so tests need not wait
+    /// for the morning): one notice for each person who turned it on, whose time has come and
+    /// who has not had today's. The day is recorded before anything is sent, so a restart
+    /// never repeats it; nobody is told when nothing is overdue. Returns how many were sent.
+    fn run_digests(&mut self, now: chrono::NaiveDateTime) -> usize {
+        let mut prefs = digest::load(&self.dir);
+        let due: Vec<String> = prefs.iter().filter(|(_, p)| digest::is_due(p, now)).map(|(u, _)| u.clone()).collect();
+        if due.is_empty() {
+            return 0;
+        }
+        let today = now.format("%Y-%m-%d").to_string();
+        for u in &due {
+            if let Some(p) = prefs.get_mut(u) {
+                p.last = today.clone();
+            }
+        }
+        if let Err(e) = digest::save(&self.dir, &prefs) {
+            log::warn!("digest.json: {e}");
+            return 0;
+        }
+        let mut sent = 0;
+        for user in due {
+            let Some(role) = self.users.iter().find(|u| u.user == user && !u.disabled).map(|u| u.role) else { continue };
+            let groups = self.digest_groups(&user, role, &today);
+            if groups.is_empty() {
+                continue;
+            }
+            let text = digest::summary(&groups);
+            self.notify(&user, Notice { kind: "digest".into(), by: "Overdue digest".into(), text, groups, ..Notice::default() });
+            sent += 1;
+        }
+        sent
+    }
+
+    /// What is overdue for `user` on `today`: assigned items (not done, due before today) in
+    /// the workbooks they created or assigned from, plus the "overdue items" step of the
+    /// automation rules of workbooks they created, by assignee.
+    fn digest_groups(&mut self, user: &str, role: Role, today: &str) -> Vec<proto::DigestGroup> {
+        let now = now_ms();
+        let books: Vec<(String, String, bool)> = self
+            .metas
+            .values()
+            .filter(|m| permission(m, user, role, now).is_some())
+            .map(|m| (m.id.clone(), m.name.clone(), m.created_by == user))
+            .collect();
+        let mut items: Vec<(String, proto::DigestItem)> = Vec::new();
+        for (id, name, mine) in books {
+            let assigned = tasks::load_assignments(&self.book_dir(&id));
+            for a in assigned.iter().filter(|a| a.status != "done" && !a.due.is_empty() && a.due.as_str() < today && (mine || a.by == user)) {
+                let title = if a.title.is_empty() { format!("{}!{}", a.sheet, a.cell) } else { a.title.clone() };
+                items.push((
+                    a.user.clone(),
+                    proto::DigestItem {
+                        book: id.clone(),
+                        book_name: name.clone(),
+                        sheet: a.sheet.clone(),
+                        cell: a.cell.split(':').next().unwrap_or_default().to_string(),
+                        title,
+                        due: a.due.clone(),
+                    },
+                ));
+            }
+            if !mine {
+                continue;
+            }
+            let rules: Vec<Rule> = load_rules(&self.book_dir(&id)).into_iter().filter(|r| r.enabled).collect();
+            if !rules.iter().any(|r| r.actions.iter().any(|a| matches!(a, proto::Action::Overdue { .. }))) || self.load_book(&id).is_err() {
+                continue;
+            }
+            let Some(wb) = self.books.get(&id).map(|b| b.wb.clone()) else { continue };
+            let sheet = wb.sheets.first().map(|s| s.name.clone()).unwrap_or_default();
+            for r in &rules {
+                for a in &r.actions {
+                    let proto::Action::Overdue { date_column, status_column, done } = a else { continue };
+                    for (row, date, status) in overdue(&wb, date_column, status_column, done).into_iter().take(proto::DIGEST_ITEMS) {
+                        items.push((
+                            String::new(),
+                            proto::DigestItem {
+                                book: id.clone(),
+                                book_name: name.clone(),
+                                sheet: sheet.clone(),
+                                cell: format!("{}{row}", date_column.trim().to_ascii_uppercase()),
+                                title: format!("{}: row {row}, status \"{status}\"", r.name),
+                                due: date,
+                            },
+                        ));
+                    }
+                }
+            }
+        }
+        let users = &self.users;
+        digest::group(items, |u| users.iter().find(|x| x.user == u).map_or_else(|| u.to_string(), |x| x.display.clone()))
+    }
+
     /// Runs a rule's steps on the server's copy of the workbook; returns what it found.
     fn run_rule(&mut self, book: &str, rule: &Rule, change: Option<(&Change, &str)>) -> Result<String> {
         self.load_book(book)?;
@@ -2661,7 +2766,14 @@ impl Server {
         let mut st = lock(&self.state);
         st.reload_profiles();
         st.run_due_rules();
+        st.run_digests(chrono::Local::now().naive_local());
         st.unload_idle();
+    }
+
+    /// The morning digests due at `now` on the server's clock (the half-minute round passes the
+    /// real time; tests pass their own). Returns how many were sent.
+    pub fn run_digests_at(&self, now: chrono::NaiveDateTime) -> usize {
+        lock(&self.state).run_digests(now)
     }
 
     /// Looks for a new installer in `updates/` and tells everyone connected about it.

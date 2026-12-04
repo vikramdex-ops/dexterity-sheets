@@ -9,6 +9,7 @@ its newest changes); the release notes on GitHub list every one of them with its
 
 ## Unreleased
 
+- **Morning digest of overdue items, with Nudge:** in Notifications › Settings › Morning digest you can ask for one notice each morning (default 09:30 on the office server's clock, which is not necessarily this PC's) listing what is overdue: assigned cells in spreadsheets you created or assigned from, and overdue items found by the automation rules of spreadsheets you created, grouped by person with Go to cell on each. Nothing overdue means no notice. **Nudge** next to a person opens Dexterity Connect's share dialog with their list; nothing is sent until you press Share there, and Nudge is greyed out, with the reason, when Dexterity Connect is not installed.
 ## 1.7.7 · 24 November 2026
 
 - More fixes and improvements from official GridCraft (still GridCraft 0.19.1): 7 changes, the newest below. The release notes on GitHub list them all.

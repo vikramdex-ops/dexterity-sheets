@@ -76,6 +76,7 @@ pub fn on_notice(app: &mut SheetApp, n: &proto::Notice) {
 pub fn on_connected(app: &mut SheetApp) {
     app.collab.send(ClientMsg::ListPeople);
     app.collab.send(ClientMsg::ListAssigned);
+    app.collab.send(ClientMsg::GetDigest);
 }
 
 /// Percent-encodes a query value (everything but letters, digits and `-._~`).

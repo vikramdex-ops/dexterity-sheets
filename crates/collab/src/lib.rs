@@ -18,6 +18,7 @@
 //! - [`tasks`]: cells assigned to people, and the log of who was mentioned.
 //! - [`api`]: the read API Dexterity Connect asks (HTTP, TCP 47812).
 //! - [`connect`]: notices posted to Dexterity Connect.
+//! - [`digest`]: the morning overdue digest.
 
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
@@ -25,6 +26,7 @@ pub mod api;
 pub mod auth;
 pub mod client;
 pub mod connect;
+pub mod digest;
 pub mod discovery;
 pub mod identity;
 pub mod mention;
