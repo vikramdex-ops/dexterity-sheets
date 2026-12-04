@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <sub><!-- dex:release -->Version <b>1.7.7</b> · 24 November 2026 · based on GridCraft 0.19.1<!-- /dex:release --> · Windows 10 and 11 · no administrator rights needed · updates itself</sub>
+  <sub><!-- dex:release -->Version <b>1.7.8</b> · 4 December 2026 · based on GridCraft 0.19.1<!-- /dex:release --> · Windows 10 and 11 · no administrator rights needed · updates itself</sub>
 </p>
 
 <p align="center">
@@ -108,13 +108,14 @@
 ## What's new
 
 <!-- dex:whatsnew -->
-- More fixes and improvements from official GridCraft (still GridCraft 0.19.1): 7 changes, the newest below. The release notes on GitHub list them all.
-- From GridCraft: PivotTables: Distinct Count as a value summary
-- From GridCraft: Dropdown filter
-- From GridCraft: engine, model: one workbook-wide reference rewrite; rule formulas follow their ranges (ODS groundwork)
-- From GridCraft: Charts: series drawn and saved by their own kind; XLSX groups per drawn kind (groundwork for ODS)
+- More fixes and improvements from official GridCraft (still GridCraft 0.19.1): 53 changes, the newest below. The release notes on GitHub list them all.
+- From GridCraft: XLSX: keep an unedited embedded chart's XML on save
+- From GridCraft: i18n: add Vietnamese (vi) interface translations
+- From GridCraft: cargo xtask bench: calculation benchmarks on fixed in-code workbooks
+- From GridCraft: Tables never hold merged cells, which Excel removes the table for on open
+- From GridCraft: i18n: Paste Special's Add and Text to Columns' Comma get their own keys
 
-[Everything in 1.7.7](https://github.com/vikramdex-ops/dexterity-sheets/releases/tag/v1.7.7).
+[Everything in 1.7.8](https://github.com/vikramdex-ops/dexterity-sheets/releases/tag/v1.7.8) and 3 more.
 <!-- /dex:whatsnew -->
 
 Dexterity Sheets is built on the open-source [GridCraft](https://github.com/storytold/gridcraft)
