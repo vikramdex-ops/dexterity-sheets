@@ -76,6 +76,7 @@ pub fn on_notice(app: &mut SheetApp, n: &proto::Notice) {
 pub fn on_connected(app: &mut SheetApp) {
     app.collab.send(ClientMsg::ListPeople);
     app.collab.send(ClientMsg::ListAssigned);
+    crate::dex_ui::watch::on_connected(app);
 }
 
 /// Percent-encodes a query value (everything but letters, digits and `-._~`).
@@ -223,6 +224,7 @@ pub fn windows(app: &mut SheetApp, ctx: &egui::Context) {
     assigned_window(app, ctx);
     assign_window(app, ctx);
     connect_window(app, ctx);
+    crate::dex_ui::watch::window(app, ctx);
 }
 
 fn people_window(app: &mut SheetApp, ctx: &egui::Context) {
@@ -469,7 +471,7 @@ fn connect_window(app: &mut SheetApp, ctx: &egui::Context) {
         .prefs
         .history
         .iter()
-        .filter(|n| matches!(n.kind.as_str(), "mention" | "assigned" | "assignmentDone"))
+        .filter(|n| matches!(n.kind.as_str(), "mention" | "assigned" | "assignmentDone" | "watch"))
         .take(RECENT)
         .cloned()
         .collect();
@@ -492,6 +494,7 @@ fn connect_window(app: &mut SheetApp, ctx: &egui::Context) {
                     let what = match n.kind.as_str() {
                         "mention" => format!("{who} mentioned you"),
                         "assigned" => format!("{who} assigned you"),
+                        "watch" => format!("{who} changed a watched item"),
                         _ => format!("{who} finished"),
                     };
                     ui.label(RichText::new(what).strong());

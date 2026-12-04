@@ -99,6 +99,8 @@ pub struct Collab {
     pub highlight: crate::dex_ui::highlight::Highlight,
     /// People, assignments and the Connect panel (`dex_ui::people`).
     pub people: crate::dex_ui::people::People,
+    /// Items watched by key and the Watched items window (`dex_ui::watch`).
+    pub watch: crate::dex_ui::watch::Watches,
     pub client: Option<Client>,
     pub status: Status,
     pub me: Option<UserInfo>,
@@ -798,6 +800,7 @@ fn message(app: &mut SheetApp, m: ServerMsg) {
         ServerMsg::Templates { templates } => crate::dex_ui::templates::on_list(app, templates),
         ServerMsg::People { people } => crate::dex_ui::people::on_people(app, people),
         ServerMsg::Assigned { items } => crate::dex_ui::people::on_assigned(app, items),
+        ServerMsg::Watches { items } => crate::dex_ui::watch::on_watches(app, items),
         ServerMsg::Rules { book, rules } => crate::dex_ui::automation::on_rules(app, book, rules),
         ServerMsg::Template { info, xlsx, sha256 } => crate::dex_ui::templates::on_template(app, info, &xlsx, &sha256),
         ServerMsg::Ok { what } => {
@@ -829,6 +832,9 @@ pub fn run_command(app: &mut SheetApp, id: &str, p: &Json) -> Option<Result<Json
         return Some(r);
     }
     if let Some(r) = crate::dex_ui::people::run_command(app, id, p) {
+        return Some(r);
+    }
+    if let Some(r) = crate::dex_ui::watch::run_command(app, id, p) {
         return Some(r);
     }
     let r = match id {

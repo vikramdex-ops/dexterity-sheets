@@ -88,6 +88,7 @@ pub fn review_buttons(app: &mut SheetApp, ui: &mut Ui) {
         if small_button(ui, Icon::Check, "Assigned to Me", "What others gave you to look at, in every shared spreadsheet", false).clicked() {
             app.run_or_alert("collab.assigned", json!({}));
         }
+        super::watch::review_button(app, ui);
     });
 }
 

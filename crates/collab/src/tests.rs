@@ -13,6 +13,7 @@ use crate::proto::{BookInfo, ClientMsg, ServerMsg};
 use crate::sync::{self, SharedDoc};
 
 mod tracker;
+mod watch;
 
 fn wb(s: &Session) -> Arc<Workbook> {
     s.active().expect("doc").wb.clone()

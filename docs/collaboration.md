@@ -111,6 +111,22 @@ on its own, as their Windows account: nobody creates an account or types a passw
   (open first, overdue in red) with Go to cell and Mark done (or Reopen). Whoever assigned it is
   told when it is done. Only the assignee, who assigned it, the workbook's creator or an
   administrator changes its status.
+- **Watch a row.** Right-click a row of a shared tracker › **Watch this item** (the menu item is
+  disabled, with the reason, when the sheet has no Key column: set one in Data › Tracker Column).
+  The server keeps `watches/<user>.json` (workbook id, sheet, the item's Key value) and indexes
+  the watches by workbook. In the step that orders each edit, where mentions are found, it looks
+  up each watched key in the workbook before and after the edit, only for sheets that have a watch
+  and that the edit touches, and compares the row with itself, so a sort (the row only moved)
+  says nothing. Someone else changing the row sends one notice per edit,
+  `Line 6"-P-1023 · Status Open → IFC by Anita`, with **Go to cell**; your own edits never notify;
+  an offline watcher gets it at the next sign-in (`notices/<user>.jsonl`). A changed Key value is
+  itself notified and the watch follows it; a deleted row (or sheet) is one "item removed" notice
+  and the watch ends. A person who can no longer open the workbook is told nothing and the list
+  shows the watch as "no longer accessible" (it resumes if access returns). Anyone who may open
+  the workbook may watch; up to 500 items each. **Review › Watched items** lists them with Go to
+  item and Unwatch. Commands: `watch.add {sheet?, key?}` (the active row by default),
+  `watch.remove`, `watch.list`. The notices are kind "Watched items" in the Notification
+  settings and follow the hourly summary and mute.
 - **Connect quick panel.** The **Connect** button at the left of the status bar (with the number
   of open assignments) shows your recent mentions and assignments with Go to cell, opens People
   and Assigned to Me, and has **Discuss in Connect**: it opens Dexterity Connect's share dialog

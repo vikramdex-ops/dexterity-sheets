@@ -22,7 +22,7 @@ fn send_raw(c: &Client, r: &Replica, cseq: u64, patch: WbPatch) {
 }
 
 /// The next answer to an edit: ordered (`Patched`) or turned down (`Refused`).
-fn answer(c: &Client) -> ServerMsg {
+pub(super) fn answer(c: &Client) -> ServerMsg {
     match recv(c, |e| matches!(e, crate::client::Event::Message(ServerMsg::Refused { .. } | ServerMsg::Patched { .. }))) {
         crate::client::Event::Message(m) => m,
         _ => unreachable!(),
@@ -30,7 +30,7 @@ fn answer(c: &Client) -> ServerMsg {
 }
 
 /// Takes an ordered edit into a replica, as the window does.
-fn take(r: &mut Replica, m: &ServerMsg) {
+pub(super) fn take(r: &mut Replica, m: &ServerMsg) {
     if let ServerMsg::Patched { seq, time, user, origin, patch, .. } = m {
         let own = crate::proto::own_cseq(origin.as_deref(), &r.instance);
         let doc = r.s.active_mut().expect("doc");
