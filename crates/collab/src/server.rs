@@ -36,7 +36,7 @@ use crate::proto::{
 };
 use crate::proto::{Assignment, PersonInfo};
 use crate::tasks::{self, MentionRecord};
-use crate::{Error, Result, auth, connect, identity, mention, now_ms, tracker};
+use crate::{Error, Result, auth, connect, identity, mention, moved, now_ms, tracker};
 
 /// This PC's network name, as links to its workbooks name it.
 fn host_name() -> String {
@@ -61,6 +61,8 @@ const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 static NOTICE_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 /// Most changes a history query returns.
 const HISTORY_MAX: usize = 5000;
+/// How long a What Moved answer is kept.
+const MOVED_KEEP_MS: i64 = 10 * 60 * 1000;
 
 /// A person as the rest of the server sees them. Built from `profiles.json`; also the shape of an
 /// account in an older server's `users.json` (its password fields are ignored), which is how
@@ -121,6 +123,8 @@ struct Book {
     last_version: i64,
     /// Last opened or edited.
     touched: i64,
+    /// What Moved answers by period (`from`, `to`), each kept ten minutes.
+    moved: HashMap<(i64, i64), (i64, Arc<moved::Moved>)>,
 }
 
 struct Conn {
@@ -1382,6 +1386,26 @@ impl State {
         }
     }
 
+    fn status_transitions(&mut self, book: &str, from: i64, to: i64) -> Result<Arc<moved::Moved>> {
+        self.load_book(book)?;
+        let now = now_ms();
+        let path = self.book_dir(book).join("audit.jsonl");
+        let b = self.books.get_mut(book).ok_or_else(|| Error::Denied("no such workbook".into()))?;
+        if let Some((at, m)) = b.moved.get(&(from, to))
+            && now - *at < MOVED_KEEP_MS
+        {
+            return Ok(m.clone());
+        }
+        b.moved.retain(|_, (at, _)| now - *at < MOVED_KEEP_MS);
+        let lines: Vec<Change> = match File::open(path) {
+            Ok(f) => BufReader::new(f).lines().map_while(std::result::Result::ok).filter_map(|l| serde_json::from_str::<Change>(&l).ok()).collect(),
+            Err(_) => Vec::new(),
+        };
+        let m = Arc::new(moved::compute(&b.wb, lines.into_iter(), from, to, now));
+        b.moved.insert((from, to), (now, m.clone()));
+        Ok(m)
+    }
+
     fn book_dir(&self, id: &str) -> PathBuf {
         self.dir.join("books").join(id)
     }
@@ -1488,7 +1512,7 @@ impl State {
         let now = now_ms();
         self.books.insert(
             id.to_string(),
-            Book { meta, wb, snapshot_seq, snapshot: Arc::new(bytes), tail, log, audit, last_edits, writes, last_version: now, touched: now },
+            Book { meta, wb, snapshot_seq, snapshot: Arc::new(bytes), tail, log, audit, last_edits, writes, last_version: now, touched: now, moved: HashMap::new() },
         );
         Ok(())
     }
@@ -1813,6 +1837,11 @@ impl State {
                 changes.reverse();
                 changes.truncate(limit.clamp(1, HISTORY_MAX));
                 self.reply(conn, &ServerMsg::History { book, changes });
+            }
+            ClientMsg::WhatMoved { book, from, to } => {
+                self.require(&user, role, &book, false)?;
+                let moved = self.status_transitions(&book, from, to)?;
+                self.reply(conn, &ServerMsg::WhatMoved { book, moved: (*moved).clone() });
             }
             ClientMsg::Versions { book } => {
                 self.require(&user, role, &book, false)?;
@@ -2422,6 +2451,7 @@ impl State {
                     old: r.old.clone(),
                     new: r.new.clone(),
                     refused: Some(r.rule.clone()),
+                    guard: None,
                 };
                 if let Ok(l) = serde_json::to_string(&line) {
                     let _ = writeln!(b.audit, "{l}");
@@ -2473,6 +2503,28 @@ impl State {
             if let Ok(at) = CellRef::parse(&c.cell).ok_or(()) {
                 b.last_edits.insert((c.sheet.clone(), at), (c.user.clone(), c.time));
                 b.writes.insert((c.sheet.clone(), at), (entry.seq, instance.clone(), user.to_string()));
+            }
+        }
+        // A column that became guarded with this edit: noted, so What Moved can tell the changes
+        // made before it was checked.
+        if entry.patch.fields.contains_key("names") {
+            let before: Vec<String> = tracker::tracker_columns(&b.wb).into_iter().map(|c| c.id).collect();
+            for c in tracker::tracker_columns(&next).into_iter().filter(|c| !before.contains(&c.id)) {
+                let line = Change {
+                    seq: entry.seq,
+                    time,
+                    user: user.to_string(),
+                    display: display.to_string(),
+                    sheet: c.sheet.clone(),
+                    cell: String::new(),
+                    old: String::new(),
+                    new: format!("guarded column {} ({})", c.letter(), c.kind.label()),
+                    refused: None,
+                    guard: Some(c.id.clone()),
+                };
+                if let Ok(l) = serde_json::to_string(&line) {
+                    let _ = writeln!(b.audit, "{l}");
+                }
             }
         }
         let _ = b.audit.flush();
@@ -2820,6 +2872,14 @@ impl Server {
         Ok(st.books.get(book).map(|b| tracker::tracker_columns(&b.wb)).unwrap_or_default())
     }
 
+    /// What moved in `[from, to)` (ms since 1970) in a shared workbook: the status changes of its
+    /// guarded Status-list columns (refused edits are not changes), counted per from → to with the
+    /// rows, who and when, and the rows newly overdue. Worked out from the audit file, bounded by
+    /// the period, and kept for ten minutes per (workbook, period).
+    pub fn status_transitions(&self, book: &str, from: i64, to: i64) -> Result<Arc<moved::Moved>> {
+        lock(&self.state).status_transitions(book, from, to)
+    }
+
     /// The Key column of a sheet of a shared workbook: unique and never blank. `None` when the
     /// sheet has none.
     pub fn tracker_key_column(&self, book: &str, sheet: &str) -> Result<Option<tracker::TrackerColumn>> {
@@ -2936,6 +2996,7 @@ fn describe(wb: &Workbook, p: &WbPatch, seq: u64, time: i64, user: &str, display
         old,
         new,
         refused: None,
+        guard: None,
     };
     if let Some(st) = &p.structure {
         let after: Vec<String> = st

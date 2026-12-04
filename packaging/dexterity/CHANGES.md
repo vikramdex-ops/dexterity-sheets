@@ -9,6 +9,7 @@ its newest changes); the release notes on GitHub list every one of them with its
 
 ## Unreleased
 
+- Review › What Moved: for the open shared workbook, how many rows changed status in a period (since Monday, last 7 or 30 days), for each guarded Status column: for example "14 → IFC, 3 IFC → Open (reopened), 5 newly overdue". Every count opens to its rows with a link to the cell, who changed it and when; Export writes the same rows into a new sheet. A row is newly overdue when its date fell in the period and its status is not the last value of the list; the window says so. A change made before the column was guarded still counts and is marked "before guard". A change that was undone shows as two changes. The office server counts it and keeps an answer for ten minutes. Needs a shared workbook and a guarded Status column.
 - Data › Tracker Column…: guard a tracker column so it takes only a status from a list (typing `ifc` is stored as `IFC`), a date, a revision, a person, a document-number pattern or a number with its unit, and optionally only from the people who own it. A refused edit goes back to what it was on every PC, with a red note under the cell that says why; a pasted block applies what is valid and reports the rest once. One column per sheet can be the Key column (unique, never blank). Guarded headers show a shield with a tooltip. Excel opens the file with the drop-downs. Update every PC before you rely on it: an older app does not understand the server's refusal and reloads the workbook.
 
 ## 1.7.7 · 24 November 2026

@@ -28,6 +28,7 @@ pub mod connect;
 pub mod discovery;
 pub mod identity;
 pub mod mention;
+pub mod moved;
 pub mod patch;
 pub mod proto;
 pub mod server;

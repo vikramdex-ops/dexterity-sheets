@@ -197,6 +197,13 @@ pub enum ClientMsg {
         user: Option<String>,
         limit: usize,
     },
+    /// What moved in `[from, to)` (ms since 1970): status changes of guarded columns, newly
+    /// overdue rows (Review ▸ What Moved).
+    WhatMoved {
+        book: String,
+        from: i64,
+        to: i64,
+    },
     Versions {
         book: String,
     },
@@ -656,6 +663,11 @@ pub struct Change {
     /// is then what was turned down, and the cell kept `old`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub refused: Option<String>,
+    /// Set on the line the server writes when an edit made a column a guarded tracker column:
+    /// the column's id. `new` says it in words; What Moved reads it to mark earlier changes
+    /// "before guard".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub guard: Option<String>,
 }
 
 /// A same-cell conflict: `user` changed the cell (to `theirs`) after the editor last saw it,
@@ -811,6 +823,10 @@ pub enum ServerMsg {
     History {
         book: String,
         changes: Vec<Change>,
+    },
+    WhatMoved {
+        book: String,
+        moved: crate::moved::Moved,
     },
     Versions {
         book: String,

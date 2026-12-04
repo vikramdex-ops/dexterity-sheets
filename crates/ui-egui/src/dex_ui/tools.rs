@@ -63,6 +63,7 @@ pub fn review_buttons(app: &mut SheetApp, ui: &mut Ui) {
         {
             app.run_or_alert("review.compareFiles", json!({"show": true}));
         }
+        crate::dex_ui::moved::review_button(app, ui);
         if small_button(
             ui,
             Icon::Validation,

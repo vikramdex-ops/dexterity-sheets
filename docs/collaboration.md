@@ -27,6 +27,16 @@ on its own, as their Windows account: nobody creates an account or types a passw
   each refusal as *Refused*. Edits queued while offline are checked when they arrive and refused
   ones are reported to their author. One column per sheet can be the **Key column**: its values
   must be unique and filled, and the flag is refused, with the rows listed, while they are not.
+  **Review › What Moved** (`review.whatMoved {from?, to?, export?}`) counts, per guarded Status
+  column, the changes in a period (default: since Monday, this PC's week) from the server's audit
+  file: `14 → IFC, 3 IFC → Open (reopened), 5 newly overdue`. Refused edits are not changes; an
+  edit undone in the period shows as two. Each count lists its rows (cell, Key, who, when);
+  changes made before the column was guarded are kept and marked *before guard* (for columns
+  guarded with this version or later). *Newly overdue* needs a guarded Date column on the same
+  sheet: a row whose date fell in the period and whose status is not the last value of the list.
+  Export writes the rows into a new sheet. The server works it out per request and keeps the
+  answer ten minutes per workbook and period; `Server::status_transitions(book, from, to)`
+  is the function other features reuse. An unshared workbook gets a note that it needs sharing.
   The settings live in the workbook (hidden names, kept in the .xlsx), plus ordinary Data
   Validation so Excel shows the drop-downs; Excel ignores *who may edit*. In a workbook that is
   not shared the types are checked on your PC but *who may edit* is not enforced (there is no
