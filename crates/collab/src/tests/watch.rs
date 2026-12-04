@@ -10,7 +10,7 @@ use super::tracker::{answer, take};
 use super::*;
 
 /// A tracker with a Key column (Line, rows L-1 to L-4), a Status list and free Remarks.
-fn watch_book() -> Arc<Workbook> {
+pub(super) fn watch_book() -> Arc<Workbook> {
     let mut s = Session::new();
     s.new_workbook();
     s.execute(
@@ -24,7 +24,7 @@ fn watch_book() -> Arc<Workbook> {
 }
 
 /// Two people with the tracker open: (lab, A's client, A's copy, B's client, B's copy, book id).
-fn two_people(tag: &str) -> (Lab, Client, Replica, Client, Replica, String) {
+pub(super) fn two_people(tag: &str) -> (Lab, Client, Replica, Client, Replica, String) {
     let lab = Lab::new(tag);
     let a = lab.connect("usera");
     let b = lab.connect("userb");
@@ -37,7 +37,7 @@ fn two_people(tag: &str) -> (Lab, Client, Replica, Client, Replica, String) {
 }
 
 /// Watches `key` on Sheet1; the list the server answers with, or why it refused.
-fn watch(c: &Client, book: &str, key: &str) -> Result<Vec<WatchInfo>, String> {
+pub(super) fn watch(c: &Client, book: &str, key: &str) -> Result<Vec<WatchInfo>, String> {
     c.send(ClientMsg::Watch { book: book.into(), sheet: "Sheet1".into(), key: key.into() });
     match recv(c, |e| matches!(e, crate::client::Event::Message(ServerMsg::Watches { .. } | ServerMsg::Error { .. }))) {
         crate::client::Event::Message(ServerMsg::Watches { items }) => Ok(items),

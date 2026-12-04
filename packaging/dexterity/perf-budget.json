@@ -9,6 +9,7 @@
   "open_big_ms": {"max": 7000, "why": "3.6 s for 2 million cells on a laptop, 1.1 s on the runner"},
   "big_ram_mb": {"max": 550, "why": "371 MB with 2 million cells open on a laptop, 303 MB on the runner"},
   "scroll_frame_ms": {"max": 60, "why": "25-27 ms per frame"},
-  "leak_after_close_mb": {"max": 50, "why": "memory not given back after closing the big workbook: 0-10 MB on a laptop, 21 MB on the runner"}
+  "leak_after_close_mb": {"max": 50, "why": "memory not given back after closing the big workbook: 0-10 MB on a laptop, 21 MB on the runner"},
+  "my_trackers_40_ms": {"max": 1000, "why": "office server, not the app: 40 My trackers pages for the 09:00 sign-ins, each built fresh (no cache) from a workbook with 60 assignments, a watch and 40 edits in its history. Checked by the in-process test forty_summaries_stay_inside_the_budget in crates/collab (perf_gate.py does not run it: it drives the desktop app, not a server). Measured 57 ms for the 40 on 5 Dec 2026 (this build PC, debug build, in-process server); the budget is about 17x that. A real 09:00 is cheaper, because the page is cached for a minute per person"}
  }
 }

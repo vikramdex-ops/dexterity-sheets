@@ -55,11 +55,13 @@ pub struct Prefs {
     /// Also read the GitHub releases page (`updates_ui`): for PCs without an office server, and
     /// when the server holds nothing newer.
     pub github_updates: bool,
+    /// Open File > Home (My trackers) when the app starts and the person is signed in.
+    pub open_my_trackers: bool,
 }
 
 impl Default for Prefs {
     fn default() -> Prefs {
-        Prefs { channel: String::new(), share_usage: true, last_version: String::new(), rolled_back_from: None, github_updates: true }
+        Prefs { channel: String::new(), share_usage: true, last_version: String::new(), rolled_back_from: None, github_updates: true, open_my_trackers: false }
     }
 }
 

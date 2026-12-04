@@ -292,6 +292,12 @@ pub enum ClientMsg {
     },
     /// The asker's own watches (`Watches`).
     ListWatches,
+    /// The asker's My trackers summary (`MyTrackers`): what is due, what changed, what to look at.
+    /// The server reuses one it built in the last minute unless `refresh` is set.
+    MyTrackers {
+        #[serde(default)]
+        refresh: bool,
+    },
     Ping,
 }
 
@@ -328,6 +334,50 @@ pub struct WatchInfo {
     /// False when the person can no longer open the workbook (access removed, or it was deleted):
     /// the server sends nothing for it until they can, and the list says so.
     pub accessible: bool,
+}
+
+/// One line of a My trackers card: where it is (so the window can open it at the cell) and what
+/// to say about it.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct TrackerLine {
+    pub book: String,
+    pub book_name: String,
+    /// Empty when the line is about the whole workbook.
+    pub sheet: String,
+    pub cell: String,
+    /// The assignment's title, the watched item's key, the Quality Check profile, or the workbook.
+    pub title: String,
+    /// What to add: who changed it, which cells.
+    pub detail: String,
+    /// Changes by others (cards b and d); findings (card c); 0 where it means nothing.
+    pub count: u32,
+    /// Assignments: the due date `YYYY-MM-DD`; otherwise empty.
+    pub due: String,
+    /// The time of the last change or check (ms since 1970); 0 for an assignment.
+    pub time: i64,
+    /// Assignments: the due date has passed.
+    pub overdue: bool,
+}
+
+/// The four cards of the My trackers page. Each holds at most 50 lines; `*_more` counts the rest.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct MyTrackers {
+    /// When the server built it (ms since 1970).
+    pub at: i64,
+    /// My open assignments due within 7 days or overdue.
+    pub assigned: Vec<TrackerLine>,
+    pub assigned_more: u32,
+    /// Watched items others changed since I last opened the workbook.
+    pub watched: Vec<TrackerLine>,
+    pub watched_more: u32,
+    /// The last Quality Check of workbooks I created.
+    pub qc: Vec<TrackerLine>,
+    pub qc_more: u32,
+    /// Workbooks I have opened, with the edits by others since.
+    pub changes: Vec<TrackerLine>,
+    pub changes_more: u32,
 }
 
 /// A cell or range of a shared workbook assigned to a person.
@@ -902,6 +952,10 @@ pub enum ServerMsg {
     /// The person's own watched items.
     Watches {
         items: Vec<WatchInfo>,
+    },
+    /// The My trackers start page for the person (`mytrackers.rs`).
+    MyTrackers {
+        summary: MyTrackers,
     },
     Rules {
         book: String,
