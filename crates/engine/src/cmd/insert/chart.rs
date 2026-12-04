@@ -59,6 +59,7 @@ pub fn chart_kind(t: &str, sub: &str) -> ChartKind {
         ("bubble", _) => ChartKind::Bubble,
         ("radar", _) => ChartKind::Radar,
         ("histogram", _) => ChartKind::Histogram,
+        ("pareto", _) => ChartKind::Pareto,
         ("waterfall", _) => ChartKind::Waterfall,
         ("funnel", _) => ChartKind::Funnel,
         ("treemap", _) => ChartKind::Treemap,
@@ -108,6 +109,8 @@ pub fn series_from_range(sh: &Sheet, r: RangeRef, by_rows: bool) -> Vec<Series> 
                 quartiles: Default::default(),
                 smooth: false,
                 trendlines: Vec::new(),
+                number_format: None,
+                innermost_categories: false,
             });
         }
     } else {
@@ -124,6 +127,8 @@ pub fn series_from_range(sh: &Sheet, r: RangeRef, by_rows: bool) -> Vec<Series> 
                 quartiles: Default::default(),
                 smooth: false,
                 trendlines: Vec::new(),
+                number_format: None,
+                innermost_categories: false,
             });
         }
     }
@@ -281,7 +286,11 @@ pub fn build_chart(s: &Session, p: &Json) -> Result<(usize, Chart)> {
         },
         title,
         series,
-        legend: if matches!(kind, ChartKind::Pie | ChartKind::Doughnut) { LegendPos::Right } else { LegendPos::Bottom },
+        legend: match kind {
+            ChartKind::Pie | ChartKind::Doughnut => LegendPos::Right,
+            ChartKind::Pareto => LegendPos::None,
+            _ => LegendPos::Bottom,
+        },
         data_labels: false,
         data_table: None,
         gridlines: !matches!(kind, ChartKind::Pie | ChartKind::Doughnut | ChartKind::Treemap | ChartKind::Sunburst | ChartKind::Funnel),

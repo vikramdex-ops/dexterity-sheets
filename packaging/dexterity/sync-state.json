@@ -1,0 +1,27 @@
+{
+  "upstream": "fe6195d207044ea53eba3c96c0a8a169c118fec9",
+  "previous": "16c9ef0b76aa9612c84450ccc2a08038888051cb",
+  "main": "5b8c616d7d0c15904ef8e81e82ddcfe675b4b360",
+  "subject": "Merge pull request #5081 from storytold/docs/freebsd-15-1-requirement",
+  "reapplied": [
+    "apps/gridcraft/src/build_flavor.rs",
+    "apps/gridcraft/src/profile_root.rs",
+    "crates/engine/src/cmd/file.rs",
+    "crates/xlsx/src/csv.rs"
+  ],
+  "regenerate": [
+    "keytips"
+  ],
+  "unresolved": [
+    "UU crates/engine/src/cmd/file.rs (Dexterity lines in a conflicting hunk: 1)",
+    "UU crates/xlsx/src/csv.rs (Dexterity lines in a conflicting hunk: 1)"
+  ],
+  "details": {
+    "crates/engine/src/cmd/file.rs": [
+      "missing: cmd!(noundo \"file.saveAs\", \"Save As\u2026\", [\"File\"], Some(\"Cmd+Shift+S\"), \"{path} (.xlsx, .csv, .tsv, .json, .html, or .pdf: a PDF of the active sheet); a non-empty `password` is refused (saving encrypted files is not supported)\", has_doc, save_as),"
+    ],
+    "crates/xlsx/src/csv.rs": [
+      "missing: fn write_csv_text(sheet: &Sheet, delimiter: u8, limit: usize, bom: bool, mut cell_text: impl FnMut(CellRef) -> String) -> Result<Vec<u8>, IoError> {"
+    ]
+  }
+}
