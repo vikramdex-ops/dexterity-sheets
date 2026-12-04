@@ -52,7 +52,9 @@ pub fn suggest_from_path(path: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for word in path.split(|c: char| !c.is_ascii_alphanumeric()) {
         let mut chars = word.chars();
-        let looks = chars.next().is_some_and(|c| c.eq_ignore_ascii_case(&'p')) && (4..=6).contains(&chars.as_str().len()) && chars.all(|c| c.is_ascii_digit());
+        let looks = chars.next().is_some_and(|c| c.eq_ignore_ascii_case(&'p'))
+            && (4..=6).contains(&chars.as_str().len())
+            && chars.all(|c| c.is_ascii_digit());
         let job = word.to_ascii_uppercase();
         if looks && !out.contains(&job) {
             out.push(job);
@@ -83,7 +85,8 @@ fn set_project(s: &mut Session, p: &Json) -> Result<Json> {
 fn project(s: &mut Session, _: &Json) -> Result<Json> {
     let d = s.doc()?;
     let job = job_of(&d.wb);
-    let suggestions: Vec<Json> = d.path.as_deref().map(suggest_from_path).unwrap_or_default().into_iter().map(|j| json!({"job": j, "source": "path"})).collect();
+    let suggestions: Vec<Json> =
+        d.path.as_deref().map(suggest_from_path).unwrap_or_default().into_iter().map(|j| json!({"job": j, "source": "path"})).collect();
     Ok(json!({"job": job, "confirmed": job.is_some(), "suggestions": suggestions}))
 }
 
