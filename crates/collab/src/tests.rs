@@ -1949,3 +1949,25 @@ fn the_digest_lists_what_automation_finds_overdue_in_a_workbook_the_person_creat
     assert!(g.user.is_empty() && g.total == 1, "{g:?}");
     assert_eq!((g.items[0].book.as_str(), g.items[0].sheet.as_str(), g.items[0].cell.as_str()), (id.as_str(), "Sheet1", "B2"));
 }
+
+/// A virus scanner or the search indexer holding a file the server is replacing makes Windows
+/// refuse the replace for a moment; the save waits for it instead of failing.
+#[cfg(windows)]
+#[test]
+fn a_save_waits_while_another_program_briefly_holds_the_file() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let dir = std::env::temp_dir().join(format!("dexsheets-atomic-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("dir");
+    let path = dir.join("book.json");
+    std::fs::write(&path, b"old").expect("write");
+    // Share mode 0: nobody else may read, write, rename or delete it while it is open.
+    let held = std::fs::OpenOptions::new().read(true).share_mode(0).open(&path).expect("hold");
+    let release = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(150));
+        drop(held);
+    });
+    crate::server::write_atomic(&path, b"new").expect("saved once the file is let go");
+    release.join().expect("thread");
+    assert_eq!(std::fs::read(&path).expect("read"), b"new");
+    let _ = std::fs::remove_dir_all(&dir);
+}

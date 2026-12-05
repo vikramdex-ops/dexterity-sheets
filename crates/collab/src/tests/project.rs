@@ -59,6 +59,14 @@ fn a_project_tag_is_mirrored_by_the_server_and_lists_only_what_the_asker_may_ope
         crate::client::Event::Message(ServerMsg::Error { .. })
     ));
     a2.send(ClientMsg::SetProject { book: t1.clone(), project: "P20001".into() });
+    // The change is answered by a fresh list, or by a refusal that says why.
+    if let crate::client::Event::Message(ServerMsg::Error { message, .. }) = recv(&a2, |e| match e {
+        crate::client::Event::Message(ServerMsg::Books { books }) => books.iter().any(|x| x.id == t1 && x.project == "P20001"),
+        crate::client::Event::Message(ServerMsg::Error { .. }) => true,
+        _ => false,
+    }) {
+        panic!("the owner's change was refused: {message}");
+    }
     a2.send(ClientMsg::History { book: t1, sheet: None, cell: None, user: None, limit: 10 });
     match recv(&a2, |e| matches!(e, crate::client::Event::Message(ServerMsg::History { .. }))) {
         crate::client::Event::Message(ServerMsg::History { changes, .. }) => {
