@@ -24,6 +24,8 @@ pub struct Tools {
     /// Quality Check rule editor: the open flag and the table rules being written.
     pub rules_form: bool,
     drafts: Vec<RuleDraft>,
+    /// Data ▸ Cross-check with Report (`dex_ui/crosscheck.rs`).
+    pub crosscheck: super::crosscheck::CrossCheck,
 }
 
 /// One table rule being edited. Text boxes hold what the person typed; nothing is checked until Run.
@@ -157,7 +159,7 @@ pub fn auditing_buttons(app: &mut SheetApp, ui: &mut Ui) {
     }
 }
 
-fn link(app: &mut SheetApp, ui: &mut Ui, at: &str) {
+pub(super) fn link(app: &mut SheetApp, ui: &mut Ui, at: &str) {
     let (sheet, cell) = match at.rsplit_once('!') {
         Some((s, c)) => (s.trim_matches('\'').to_string(), c.to_string()),
         None => (String::new(), at.to_string()),
@@ -173,7 +175,7 @@ fn link(app: &mut SheetApp, ui: &mut Ui, at: &str) {
     }
 }
 
-fn text(v: &Json, k: &str) -> String {
+pub(super) fn text(v: &Json, k: &str) -> String {
     match v.get(k) {
         Some(Json::String(s)) => s.clone(),
         Some(Json::Null) | None => String::new(),
@@ -185,6 +187,7 @@ pub fn windows(app: &mut SheetApp, ctx: &egui::Context) {
     compare_form(app, ctx);
     rules_form(app, ctx);
     results(app, ctx);
+    super::crosscheck::windows(app, ctx);
 }
 
 fn compare_form(app: &mut SheetApp, ctx: &egui::Context) {

@@ -26,6 +26,7 @@ pub(crate) fn desktop() -> bool {
 }
 
 pub mod automation;
+pub mod crosscheck;
 pub mod highlight;
 pub mod mention;
 pub mod people;
@@ -96,6 +97,7 @@ pub fn outline_buttons(app: &mut SheetApp, ui: &mut Ui) {
         if small_button(ui, Icon::Ungroup, "Clear Outline", "Clear Outline: remove every outline group on the sheet", false).clicked() {
             app.run_or_alert("data.clearOutline", json!({}));
         }
+        crosscheck::button(app, ui);
     });
 }
 
@@ -110,6 +112,7 @@ pub fn run_command(app: &mut SheetApp, id: &str, p: &Json) -> Option<Result<Json
         _ if id.starts_with("suite.") => return suite::run_command(app, id, p),
         "automate.rules" => return Some(automation::run_command(app, p)),
         "file.newFromTemplate" | "file.saveAsTemplate" => return templates::run_command(app, id, p),
+        "data.keyedCompare" => return crosscheck::run_command(app, p),
         "review.compareFiles" | "data.qualityCheck" | "formulas.diagnostics" | "formulas.explainError" => return tools::run_command(app, id, p),
         "help.whatsNew" | "help.reportProblem" | "help.rollBack" | "help.updateChannel" => return releases::run_command(app, id, p),
         // The panes these open are UI state the ribbon buttons set; from the command search, a
