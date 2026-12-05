@@ -87,6 +87,9 @@ HOOKS = [
     ("crates/xlsx/src/csv.rs", "DateRule::Ambiguous => dex::ambiguous_serial(self.day_first, self.month_first)", "a date that reads both ways follows the regional settings"),
     ("crates/xlsx/src/csv.rs", "dex::date_format(self.time.is_some())", "dates from a text file get the locale's short date format"),
     ("crates/xlsx/src/csv.rs", "dex::ambiguous_order()", "the open report says in which order an ambiguous column was read"),
+    ("crates/xlsx/src/csv.rs", "write_csv_limited(sheet, delimiter, MAX_CSV_BYTES, cell_text).map(dex::with_bom)", "Save As CSV writes UTF-8 with a byte order mark (Excel's CSV UTF-8)"),
+    ("crates/xlsx/src/csv.rs", "write_delimited(sheet, b'\\t', MAX_CSV_BYTES, false, cell_text).map(dex::with_bom)", "tab-separated text is saved with the byte order mark too"),
+    ("crates/engine/src/cmd/file.rs", "a non-empty `password` is refused (saving encrypted files is not supported)", "File › Save As says a password is refused (nothing is encrypted)"),
     ("crates/numfmt/tests/render_equality.rs", "dexterity::golden(name, golden)", "the golden test knows the rows that differ here on purpose"),
     # Regional settings in number display (crates/numfmt/src/dex.rs): the only Dexterity lines in upstream's renderer.
     ("crates/numfmt/src/lib.rs", "mod dex;", "the regional-settings module of number formats is compiled in"),

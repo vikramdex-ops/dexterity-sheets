@@ -14,6 +14,7 @@ layer never has to be re-written.
 | `crates/engine/src/cmd/dex.rs`, `cmd/dex/` (Dexterity commands) | `crates/engine/src/lib.rs`: `Session::document_mut`, the command hook |
 | `crates/numfmt/src/dex.rs` (regional settings in number display) | `crates/numfmt/src/render.rs`, `lib.rs`, `parse.rs`: one call where a separator is printed |
 | `crates/xlsx/src/array_formula/dex.rs` (formulas Excel would show with `@`) | `crates/xlsx/src/array_formula.rs`: one `if` in `export` |
+| `crates/xlsx/src/csv/dex.rs` (dates in text files, byte order mark on saved CSV/TSV) | `crates/xlsx/src/csv.rs`: one call each (since GridCraft 0.20) |
 | `packaging/dexterity` (version, scripts, icon, tests), `packaging/windows/setup` | `Cargo.toml`, `xtask/src/layers.rs`, crate manifests |
 | `.github/workflows/dexterity-*`, `upstream-sync.yml` | branding text in translations and dialogs |
 | `docs/collaboration.md`, `docs/dexterity-*.md`, `README.md`, `docs/readme`, `site/`, icons | the `RULES.md` pointer in `AGENTS.md` and `CLAUDE.md` |
@@ -187,7 +188,6 @@ with GridCraft 0.18.0 merged, the files with Dexterity changes and no marker wer
 | `crates/numfmt/src/lib.rs` (`select`, `Selected`) and `parse.rs` (`Cond::negative_only`) | about 80 | Which section a conditional number format picks, and when it shows the minus sign, as Excel does |
 | `crates/xlsx/src/fmla.rs` (`TableNames`) | 133 | Bare table names are written as `Table[]` (the two calls into it have markers) |
 | `crates/xlsx/src/tables.rs` | 22 | Built-in format ids ask the locale first; id 47 is `mm:ss.0`; only locale-independent ids are written as ids |
-| `crates/xlsx/src/csv.rs` | 11 | CSV is saved as UTF-8 with a byte order mark, as Excel's "CSV UTF-8" |
 | `crates/engine/src/cmd/file.rs`, `crates/functions/src/engineering.rs` | 9 and 3 | Small changes (see `git diff $(cat packaging/dexterity/GRIDCRAFT_COMMIT) -- <file>`) |
 | `apps/gridcraft-cli/src/main.rs`, `check.rs` | 24 and 2 | `DEXSHEETS_LOCALE` for the command-line tool; a lint allowance for Windows |
 | `apps/gridcraft/build.rs`, `packaging/windows/*`, `packaging/{icons.sh,linux,macos,freebsd}`, `xtask/src/ico.rs` | | The executable's, the icon's and the installer's names |
