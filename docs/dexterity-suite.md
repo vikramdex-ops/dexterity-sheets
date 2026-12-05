@@ -130,6 +130,45 @@ made from it shows a yellow bar once and adds one `requiredTemplate` finding to 
 (`requiredTemplate` in the result says `ok`, `notFromRequired`, `templateUnknown` or
 `notApplicable`). It is a warning only. A workbook with no record of its origin is
 `templateUnknown`: no bar, no finding. Any version of the required template counts.
+### Live Dexterity One data
+
+Data › Get Data › **From Dexterity One** (commands `data.fromDexterityOne {address?, project, dataset,
+from?, to?}`, `data.refreshDexterityOne {table?}`, and the query `data.dexterityOneTables`) reads the
+datasets of Dexterity One's read-only service (`/api/sheets/v1/`: line list, MDR, client document
+register, hold / RDB / TQ registers, tracksheet, hours) into a table on its own sheet.
+
+- **Your own token.** Each person makes a token in Dexterity One (Account). It acts with exactly that
+  person's rights: a refusal (403) is shown in Dexterity One's own words, a revoked token (401) says
+  so, and more than 120 requests a minute (429) says to wait. The token is kept in
+  `%LOCALAPPDATA%\Dexterity Sheets`, sealed with Windows data protection for the signed-in user
+  (the store the device key already uses). It is never in a workbook, a command's parameters, the
+  journal or a log; a test greps the saved package for it.
+- **Trust.** Dexterity One serves HTTPS on the office LAN with the office's own certificate
+  authority. The client checks the certificate against the Windows certificate store, where that CA
+  is installed once per PC (`http://<server>:8000/trust`); it never skips the check, never follows a
+  redirect, and refuses a plain `http://` address except on this PC. If the CA is not installed the
+  error says how to install it.
+- **The table.** A header note in A1, the dataset as an Excel table from row 2, the sheet protected
+  without a password with the dataset locked and the columns to its right open (100 of them).
+  Values are written as Dexterity One sent them (text stays text: `00123` is not turned into a
+  number). The connection (address, project, dataset, dates; no token) is kept in custom document
+  properties `DexterityOne.<table>.source` and `.state`, so it survives .xlsx.
+- **Your columns stay aligned.** On refresh your columns to the right are matched to rows by the
+  dataset's key (line no., document no., register no.). A key that is gone drops that row's own data
+  and the result lists it (`droppedLocalKeys`). A dataset with no key (the client document register
+  and hours) is matched by row position, and says so. Added dataset columns are appended after the
+  existing ones, removed ones are reported, your columns move with them.
+- **Refresh** happens when a workbook opens (a setting in the picker, once per
+  workbook, never in a loop, never a dialog) and with Refresh in the ribbon or status bar. Answers are
+  reused for 60 seconds per person, address and dataset; Refresh asks again.
+- **Not reachable.** The last copy stays and the status bar says *Dexterity One not reachable, data
+  from <time>*.
+- **Shared workbooks.** Each person refreshes with their own token. Someone without a token or without
+  rights sees the shared copy as it is, with who refreshed it and when (status bar and the table's
+  note). A viewer role does not refresh.
+- **Not done here.** Writing back to Dexterity One. Headless hosts (`gridcraft-cli eval`, a bare
+  `mcp`) do not fetch: they take Dexterity One's answer as `reply`; the running app (control channel)
+  fetches itself.
 
 ## What is not offered, and why
 

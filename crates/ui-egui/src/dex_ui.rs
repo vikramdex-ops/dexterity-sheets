@@ -27,6 +27,7 @@ pub(crate) fn desktop() -> bool {
 
 pub mod automation;
 pub mod crosscheck;
+pub mod dexone;
 pub mod highlight;
 pub mod issued;
 pub mod mention;
@@ -126,6 +127,7 @@ pub fn run_command(app: &mut SheetApp, id: &str, p: &Json) -> Option<Result<Json
         "review.whatMoved" => return moved::run_command(app, id, p),
         "workbook.project" | "workbook.setProject" | "workbook.booksForProject" => return project::run_command(app, id, p),
         "qc.profiles" | "qc.saveProfile" | "qc.deleteProfile" => return qc::run_command(app, id, p),
+        "data.fromDexterityOne" | "data.refreshDexterityOne" => return dexone::run_command(app, id, p),
         "review.compareFiles" | "data.qualityCheck" | "formulas.diagnostics" | "formulas.explainError" => return tools::run_command(app, id, p),
         "help.whatsNew" | "help.reportProblem" | "help.rollBack" | "help.updateChannel" => return releases::run_command(app, id, p),
         // The panes these open are UI state the ribbon buttons set; from the command search, a

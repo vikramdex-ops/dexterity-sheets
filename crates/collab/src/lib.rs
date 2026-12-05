@@ -19,6 +19,7 @@
 //! - [`api`]: the read API Dexterity Connect asks (HTTP, TCP 47812).
 //! - [`connect`]: notices posted to Dexterity Connect.
 //! - [`digest`]: the morning overdue digest.
+//! - [`dexone`]: reading Dexterity One's data for Sheets (token, trust, 60 s cache).
 
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
@@ -27,6 +28,7 @@ pub mod auth;
 pub mod client;
 pub mod connect;
 pub mod digest;
+pub mod dexone;
 pub mod discovery;
 pub mod identity;
 pub mod mention;

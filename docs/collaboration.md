@@ -68,6 +68,9 @@ on its own, as their Windows account: nobody creates an account or types a passw
 - **Projects.** A workbook can carry a project (job number, File › Info). The server keeps it in
   the shared workbook's metadata and can list the shared workbooks of one project; a change of the
   tag is recorded in the Edit History as a change to the whole workbook (the last one saved wins).
+- **Dexterity One data.** A table from Dexterity One (Data › From Dexterity One) is part of the shared
+  workbook. Each person refreshes it with their own Dexterity One token; the status bar shows who
+  refreshed it last and when. Someone without rights keeps seeing the shared copy.
 - **Undo is yours.** Undo takes back your own edits, never someone else's.
 - **The status bar says where your edits are.** *Shared · saved on the server* only once the server has
   written every edit of yours to its disk; *saving N edit(s)* while they are on their way; *Offline · N

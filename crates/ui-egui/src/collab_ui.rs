@@ -99,6 +99,8 @@ pub struct Collab {
     pub project: crate::dex_ui::project::ProjectUi,
     /// Quality Check profiles and the required-template check (`dex_ui::qc`).
     pub qc: crate::dex_ui::qc::QcUi,
+    /// Live Dexterity One data: the picker, the refresh and the status (`dex_ui::dexone`).
+    pub dexone: crate::dex_ui::dexone::DexOneUi,
     /// Automation rules of the shared workbook (`dex_ui::automation`).
     pub automation: crate::dex_ui::automation::Automation,
     /// Highlight Row/Column's remembered setting (`dex_ui::highlight`).
@@ -440,6 +442,7 @@ pub fn tick(app: &mut SheetApp, ctx: &egui::Context) {
     crate::dex_ui::releases::tick(app);
     crate::dex_ui::share::tick(app);
     crate::dex_ui::highlight::tick(app, ctx);
+    crate::dex_ui::dexone::tick(app, ctx);
     crate::dex_ui::mention::publish(app, ctx);
     start_up(app, ctx);
     if app.collab.client.is_none() && app.collab.docs.is_empty() {
@@ -2419,6 +2422,7 @@ pub fn update_badge(app: &mut SheetApp, ui: &mut Ui, t: &Tokens) {
         crate::dex_ui::moved::window(app, ui.ctx());
         crate::dex_ui::tracker::window(app, ui.ctx());
         crate::dex_ui::qc::windows(app, ui.ctx());
+        crate::dex_ui::dexone::windows(app, ui.ctx());
         crate::dex_ui::templates::window(app, ui.ctx());
         crate::dex_ui::automation::window(app, ui.ctx());
         crate::dex_ui::people::windows(app, ui.ctx());

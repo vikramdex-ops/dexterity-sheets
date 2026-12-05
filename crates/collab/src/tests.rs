@@ -13,6 +13,7 @@ use crate::proto::{BookInfo, ClientMsg, ServerMsg};
 use crate::sync::{self, SharedDoc};
 
 mod moved;
+mod dexone;
 mod project;
 mod qcprofiles;
 mod tracker;

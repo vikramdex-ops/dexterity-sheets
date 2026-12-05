@@ -237,6 +237,7 @@ insert("crates/ui-egui/tests/it/main.rs", "mod dex_parity;", "mod control_timeou
 insert("crates/ui-egui/tests/it/main.rs", "mod dex_suite;", "mod dex_parity;\n", "mod dex_suite;\n")
 insert("crates/ui-egui/tests/it/main.rs", "mod dex_project;", "mod dex_parity;\n", "mod dex_project;\n")
 insert("crates/ui-egui/tests/it/main.rs", "mod dex_qc;", "mod dex_project;\n", "mod dex_qc;\n")
+insert("crates/ui-egui/tests/it/main.rs", "mod dex_dexone;", "mod control_timeout;\n", "mod dex_dexone;\n")
 # @mentions in comments: suggestions in the New Comment field and in replies.
 replace(
     f"{UI}/dialogs/show.rs",
@@ -433,6 +434,13 @@ insert(
     '"data.clearValidationCircles"',
     '                ("Circle Invalid Data", "data.circleInvalid", json!({})),\n',
     '                ("Clear Validation Circles", "data.clearValidationCircles", json!({})),\n',
+)
+insert(
+    f"{UI}/ribbon/data.rs",
+    "crate::dex_ui::dexone::get_data_buttons(app, ui);",
+    '    sep(ui);\n    ui.vertical(|ui| {\n        let __k = small_button(ui, Icon::SortAsc, "", "Sort A to Z", false);',
+    "    crate::dex_ui::dexone::get_data_buttons(app, ui);\n",
+    after=False,
 )
 insert(
     f"{UI}/ribbon/data.rs",

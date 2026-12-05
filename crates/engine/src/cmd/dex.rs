@@ -15,6 +15,7 @@ use super::{
 use crate::outline;
 
 mod compare;
+pub mod dexone;
 mod diagnostics;
 pub mod docprops;
 pub mod issued;
@@ -273,6 +274,7 @@ pub fn specs() -> Vec<CommandSpec> {
     v.extend(project::specs());
     v.extend(provenance::specs());
     v.extend(qcprofile::specs());
+    v.extend(dexone::specs());
     v
 }
 

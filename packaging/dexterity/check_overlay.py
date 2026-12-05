@@ -60,6 +60,7 @@ HOOKS = [
     ("crates/ui-egui/tests/it/main.rs", "mod dex_suite;", "UI tests of the office-suite links and notes"),
     ("crates/ui-egui/tests/it/main.rs", "mod dex_project;", "UI tests of the project tag"),
     ("crates/ui-egui/tests/it/main.rs", "mod dex_qc;", "UI tests of Quality Check profiles and the required-template check"),
+    ("crates/ui-egui/tests/it/main.rs", "mod dex_dexone;", "UI tests of live Dexterity One data"),
     ("crates/ui-egui/src/{tabs.rs,tabs/*.rs}", "crate::dex_ui::suite::notes_button(app, ui, &t);", "status bar: Notes (Slate or the notes pane)"),
     ("crates/ui-egui/src/{grid.rs,grid/*.rs}", "crate::dex_ui::suite::cell_menu(app, ui)", "cell menu: link to the cell, Connect, notes, Sleuth, Project Opener"),
     ("crates/ui-egui/src/{grid.rs,grid/*.rs}", "crate::dex_ui::suite::follow_link(app, target)", "links in cells to the office apps (allow-listed schemes only)"),
@@ -75,6 +76,7 @@ HOOKS = [
     ("crates/ui-egui/src/{ribbon.rs,ribbon/*.rs}", "crate::dex_ui::remove_arrows_button(app, ui);", "Formulas: Remove Arrows menu"),
     ("crates/ui-egui/src/{ribbon.rs,ribbon/*.rs}", '"data.clearValidationCircles"', "Data Validation menu: Clear Validation Circles"),
     ("crates/ui-egui/src/{ribbon.rs,ribbon/*.rs}", "crate::dex_ui::outline_buttons(app, ui);", "Data: Auto Outline and Clear Outline"),
+    ("crates/ui-egui/src/{ribbon.rs,ribbon/*.rs}", "crate::dex_ui::dexone::get_data_buttons(app, ui);", "Data: From Dexterity One and Refresh next to Get Data"),
     ("crates/ui-egui/src/{ribbon.rs,ribbon/*.rs}", "crate::dex_ui::focus_cell_button(app, ui);", "View: Focus Cell"),
     # Guarded tracker columns (crates/engine/src/cmd/dex/tracker.rs, dex_ui/tracker.rs): the check
     # needs the regex crate (Pattern columns), and the column header menu offers the dialog.

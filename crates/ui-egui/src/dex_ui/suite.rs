@@ -892,6 +892,7 @@ pub fn notes_button(app: &mut SheetApp, ui: &mut Ui, t: &crate::theme::Tokens) {
         run(app, "suite.notes", json!({}));
     }
     crate::dex_ui::project::status(app, ui, t);
+    crate::dex_ui::dexone::status(app, ui, t);
     ui.add_space(10.0);
 }
 
