@@ -31,8 +31,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::patch::{self, CellData, WbPatch};
 use crate::proto::{
-    self, Access, BookInfo, Change, ClientMsg, Conflict, DeviceInfo, DeviceStatus, FileSource, LastEdit, Logged, Notice, Peer, ProfileInfo, Role,
-    Rule, ServerMsg, TemplateInfo, UpdateInfo, UserInfo, VersionInfo,
+    self, Access, BookInfo, Change, ClientMsg, Conflict, DeviceInfo, DeviceStatus, FileSource, LastEdit, Logged, Notice, Peer, ProfileInfo,
+    QcProfile, Role, Rule, ServerMsg, TemplateInfo, UpdateInfo, UserInfo, VersionInfo,
 };
 use crate::proto::{Assignment, PersonInfo};
 use crate::tasks::{self, MentionRecord};
@@ -1897,7 +1897,7 @@ impl State {
                 }
                 self.reply(conn, &ServerMsg::Template { info, sha256: proto::sha256_hex(&bytes), xlsx: proto::b64(&bytes) });
             }
-            ClientMsg::PublishTemplate { id, name, category, description, mandatory, xlsx, sha256 } => {
+            ClientMsg::PublishTemplate { id, name, category, description, mandatory, default_profile, xlsx, sha256 } => {
                 if role != Role::Admin {
                     return Err(Error::Denied(
                         "only an administrator publishes office templates: ask yours, or keep it as a personal template".into(),
@@ -1920,6 +1920,7 @@ impl State {
                     category: category.trim().to_string(),
                     description: description.trim().to_string(),
                     mandatory: mandatory.trim().to_string(),
+                    default_profile: default_profile.trim().to_string(),
                     version: existing.as_ref().map_or(1, |t| t.version.saturating_add(1)),
                     updated: now_ms(),
                     updated_by: display.clone(),
@@ -1964,6 +1965,57 @@ impl State {
                 }
                 let templates = list_templates(&self.dir);
                 self.reply(conn, &ServerMsg::Templates { templates });
+            }
+            ClientMsg::ListQcProfiles => {
+                let profiles = list_qc_profiles(&self.dir);
+                self.reply(conn, &ServerMsg::QcProfiles { profiles });
+            }
+            ClientMsg::PublishQcProfile { id, name, description, rules } => {
+                if role != Role::Admin {
+                    return Err(Error::Denied("only an administrator publishes office Quality Check profiles: keep it as a personal profile".into()));
+                }
+                let name = name.trim().to_string();
+                if name.is_empty() || name.chars().count() > 80 || name.chars().any(char::is_control) {
+                    return Err(Error::Denied("give the profile a name of at most 80 characters".into()));
+                }
+                gridcraft_engine::cmd::dex::qcprofile::validate_rules(&rules).map_err(Error::Denied)?;
+                let dir = self.dir.join("qc-profiles");
+                fs::create_dir_all(&dir)?;
+                let all = list_qc_profiles(&self.dir);
+                // The same name is the same profile: it gets the next version instead of a twin.
+                let existing = all.iter().find(|p| id.as_ref().is_some_and(|i| &p.id == i) || p.name.eq_ignore_ascii_case(&name));
+                let id = existing.map_or_else(|| slug(&name, |id| dir.join(format!("{id}.json")).exists()), |p| p.id.clone());
+                let profile = QcProfile {
+                    id: id.clone(),
+                    name: name.clone(),
+                    description: description.trim().to_string(),
+                    rules,
+                    version: existing.map_or(1, |p| p.version.saturating_add(1)),
+                    updated: now_ms(),
+                    updated_by: display.clone(),
+                };
+                write_atomic(&dir.join(format!("{id}.json")), &serde_json::to_vec_pretty(&profile)?)?;
+                log::info!("{user} published Quality Check profile \"{name}\" version {}", profile.version);
+                let profiles = list_qc_profiles(&self.dir);
+                if let Some(frame) = encode(&ServerMsg::QcProfiles { profiles }) {
+                    for c in self.conns.values() {
+                        let _ = c.tx.send(frame.clone());
+                    }
+                }
+            }
+            ClientMsg::DeleteQcProfile { id } => {
+                if role != Role::Admin {
+                    return Err(Error::Denied("only an administrator removes office Quality Check profiles".into()));
+                }
+                let dir = self.dir.join("qc-profiles");
+                let trash = self.dir.join("trash").join("qc-profiles");
+                fs::create_dir_all(&trash)?;
+                let from = dir.join(format!("{id}.json"));
+                if from.exists() {
+                    fs::rename(&from, trash.join(format!("{id}-{}.json", now_ms())))?;
+                }
+                let profiles = list_qc_profiles(&self.dir);
+                self.reply(conn, &ServerMsg::QcProfiles { profiles });
             }
             ClientMsg::SetAccess { book, access } => return self.on_set_access(conn, Caller { user, role, display }, book, access),
             ClientMsg::SaveVersion { book, label } => {
@@ -2631,10 +2683,25 @@ impl State {
                 proto::Action::QualityCheck => {
                     let mut s = gridcraft_engine::Session::new();
                     s.add_document(gridcraft_engine::DocState::new(wb.clone(), None, name.clone(), gridcraft_engine::Trust::FromFile));
-                    match s.execute("data.qualityCheck", serde_json::json!({"limit": 500})) {
+                    // A workbook made from a template that names a default profile runs that profile
+                    // (the office's copy of it); with none, or one the library lacks, the plain check.
+                    let wanted = gridcraft_engine::cmd::dex::provenance::default_profile(&wb);
+                    let profile = wanted.as_ref().and_then(|n| list_qc_profiles(&self.dir).into_iter().find(|p| p.name.eq_ignore_ascii_case(n)));
+                    let params = serde_json::json!({"limit": 500});
+                    let run = match &profile {
+                        Some(p) => gridcraft_engine::cmd::dex::qcprofile::run_rules(&mut s, &params, &p.rules),
+                        None => s.execute("data.qualityCheck", params),
+                    };
+                    match run {
                         Ok(r) => {
                             let total = r.get("total").and_then(serde_json::Value::as_u64).unwrap_or(0);
-                            found.push(format!("{total} quality issue(s)"));
+                            match (&profile, &wanted) {
+                                (Some(p), _) => found.push(format!("{total} quality issue(s) by the profile \"{}\"", p.name)),
+                                (None, Some(n)) => found.push(format!(
+                                    "{total} quality issue(s) (the profile \"{n}\" is not in the office library: the standard check ran)"
+                                )),
+                                (None, None) => found.push(format!("{total} quality issue(s)")),
+                            }
                             for i in r.get("issues").and_then(serde_json::Value::as_array).into_iter().flatten().take(500) {
                                 let g = |k: &str| i.get(k).and_then(serde_json::Value::as_str).unwrap_or("").to_string();
                                 rows.push(vec!["Quality".into(), g("cell"), g("message"), g("suggestion")]);
@@ -3173,6 +3240,21 @@ fn list_templates(dir: &Path) -> Vec<TemplateInfo> {
         })
         .unwrap_or_default();
     out.sort_by_key(|t| (t.category.to_lowercase(), t.name.to_lowercase()));
+    out
+}
+
+/// The Quality Check profile library (`qc-profiles/<id>.json`), by name.
+fn list_qc_profiles(dir: &Path) -> Vec<QcProfile> {
+    let mut out: Vec<QcProfile> = fs::read_dir(dir.join("qc-profiles"))
+        .map(|rd| {
+            rd.flatten()
+                .filter(|e| e.path().extension().is_some_and(|x| x == "json"))
+                .filter_map(|e| fs::read(e.path()).ok().and_then(|b| serde_json::from_slice::<QcProfile>(&b).ok()))
+                .take(5000)
+                .collect()
+        })
+        .unwrap_or_default();
+    out.sort_by_key(|p| p.name.to_lowercase());
     out
 }
 

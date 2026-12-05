@@ -235,6 +235,8 @@ if '("edit.repeat", DEX)' not in s:
 insert(f"{UI}/lib.rs", "pub mod dex_ui;", "pub mod collab_ui;\n", "pub mod dex_ui;\n")
 insert("crates/ui-egui/tests/it/main.rs", "mod dex_parity;", "mod control_timeout;\n", "mod dex_parity;\n")
 insert("crates/ui-egui/tests/it/main.rs", "mod dex_suite;", "mod dex_parity;\n", "mod dex_suite;\n")
+insert("crates/ui-egui/tests/it/main.rs", "mod dex_project;", "mod dex_parity;\n", "mod dex_project;\n")
+insert("crates/ui-egui/tests/it/main.rs", "mod dex_qc;", "mod dex_project;\n", "mod dex_qc;\n")
 # @mentions in comments: suggestions in the New Comment field and in replies.
 replace(
     f"{UI}/dialogs/show.rs",

@@ -18,6 +18,8 @@ mod compare;
 mod diagnostics;
 pub mod docprops;
 pub mod project;
+pub mod provenance;
+pub mod qcprofile;
 mod quality;
 
 /// Excel draws at most this many validation circles at a time.
@@ -203,7 +205,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Save as Template",
             ["File", "Save As"],
             None,
-            "{name?, office?: bool (administrators: the office library), category?, description?, mandatory?} — the open workbook as a template (the desktop app)",
+            "{name?, office?: bool (administrators: the office library), category?, description?, mandatory? (kinds of tracker it is required for, the first is the kind of tracker a workbook made from it records), defaultProfile? (the Quality Check profile such workbooks run by default)} — the open workbook as a template (the desktop app)",
             has_doc,
             |_, _| Err(bad("file.saveAsTemplate", "templates are kept by the desktop app and the office server"))
         ),
@@ -250,6 +252,8 @@ pub fn specs() -> Vec<CommandSpec> {
     v.extend(diagnostics::specs());
     v.extend(quality::specs());
     v.extend(project::specs());
+    v.extend(provenance::specs());
+    v.extend(qcprofile::specs());
     v
 }
 

@@ -273,6 +273,8 @@ pub fn info_row(app: &mut SheetApp, ui: &mut Ui) {
     if let Some(job) = set {
         app.run_or_alert("workbook.setProject", json!({"job": job}));
     }
+    // The kind of tracker, the template it came from and its default Quality Check profile.
+    crate::dex_ui::qc::info_rows(app, ui);
 }
 
 /// The status bar's job number, when the active workbook has a project.

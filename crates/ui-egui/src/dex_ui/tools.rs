@@ -41,7 +41,8 @@ pub fn run_command(app: &mut SheetApp, id: &str, p: &Json) -> Option<Result<Json
         }
         return Some(Ok(Json::Null));
     }
-    let r = app.session.run(id, p.clone());
+    // Quality Check runs a profile when asked, or the workbook's default one (dex_ui/qc.rs).
+    let r = if id == "data.qualityCheck" { super::qc::quality_check(app, p) } else { app.session.run(id, p.clone()) };
     if let Ok(v) = &r {
         app.collab.tools.shown = Some((id.to_string(), v.clone()));
         app.collab.tools.hidden.clear();
@@ -219,10 +220,14 @@ fn results(app: &mut SheetApp, ctx: &egui::Context) {
         _ => "Explain This Error".into(),
     };
     let mut open = true;
+    let mut rerun: Option<String> = None;
     egui::Window::new(title).collapsible(false).open(&mut open).default_width(640.0).show(ctx, |ui| {
         if id == "formulas.explainError" {
             explain(app, ui, &r);
             return;
+        }
+        if id == "data.qualityCheck" {
+            rerun = super::qc::picker(app, ui, &r);
         }
         let (rows_key, kind_key, place) = if id == "review.compareFiles" { ("changes", "kind", "cell") } else { ("issues", "check", "cell") };
         let counts: Vec<(String, u64)> = r
@@ -307,6 +312,11 @@ fn results(app: &mut SheetApp, ctx: &egui::Context) {
             });
         });
     });
+    if let Some(name) = rerun
+        && let Some(Err(e)) = run_command(app, "data.qualityCheck", &json!({"profile": name}))
+    {
+        app.message = Some(("Quality Check".into(), e));
+    }
     if !open {
         app.collab.tools.shown = None;
     }
