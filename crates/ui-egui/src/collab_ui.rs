@@ -89,6 +89,8 @@ pub struct Collab {
     pub suite: crate::dex_ui::suite::Suite,
     /// Compare Files, Quality Check, Formula Diagnostics results (`dex_ui::tools`).
     pub tools: crate::dex_ui::tools::Tools,
+    /// Review ▸ What Moved: the period, the server's answer (`dex_ui::moved`).
+    pub moved: crate::dex_ui::moved::MovedUi,
     /// Guarded tracker columns: the dialog and the notes under refused cells (`dex_ui::tracker`).
     pub tracker: crate::dex_ui::tracker::TrackerUi,
     /// The template library (`dex_ui::templates`).
@@ -717,6 +719,7 @@ fn message(app: &mut SheetApp, m: ServerMsg) {
             }
         }
         ServerMsg::History { changes, .. } => app.collab.history.changes = changes,
+        ServerMsg::WhatMoved { book, moved } => crate::dex_ui::moved::on_moved(app, book, moved),
         ServerMsg::Versions { versions, .. } => app.collab.versions = versions,
         ServerMsg::Version { version, xlsx, .. } => {
             // An issued version fetched for Changes Since Issue is compared, not opened.
@@ -2400,6 +2403,7 @@ pub fn update_badge(app: &mut SheetApp, ui: &mut Ui, t: &Tokens) {
         crate::dex_ui::share::windows(app, ui.ctx());
         crate::dex_ui::suite::windows(app, ui.ctx());
         crate::dex_ui::tools::windows(app, ui.ctx());
+        crate::dex_ui::moved::window(app, ui.ctx());
         crate::dex_ui::tracker::window(app, ui.ctx());
         crate::dex_ui::templates::window(app, ui.ctx());
         crate::dex_ui::automation::window(app, ui.ctx());

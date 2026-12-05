@@ -12,6 +12,7 @@ use crate::patch::{self, CellData, DiffCache, WbPatch};
 use crate::proto::{BookInfo, ClientMsg, ServerMsg};
 use crate::sync::{self, SharedDoc};
 
+mod moved;
 mod tracker;
 
 fn wb(s: &Session) -> Arc<Workbook> {
