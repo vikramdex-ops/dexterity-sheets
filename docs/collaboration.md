@@ -16,6 +16,26 @@ on its own, as their Windows account: nobody creates an account or types a passw
 - **Who changed what.** The status bar shows who last changed the active cell and when; click it
   (or Review › Edit History, also reached as Excel's Review › Show Changes) for the full history of that cell, or of the whole workbook,
   filterable by person: old value → new value, time, user.
+- **Guarded tracker columns.** Data › Tracker Column… (also on a column's header menu) makes a
+  column of a tracker take only what it is meant to hold: a status from a list (typed or taken
+  from a range; typing `ifc` is stored as `IFC`), a date, a revision such as `0, A-Z, 1-99`, a
+  person from the People list, a pattern such as `P12513-\w+-\d{4}`, or a number with its unit.
+  *Who may edit* can be everyone, administrators or named people. The server checks every edit in
+  the same step that orders it, so two people cannot both get past it. A refused edit goes back
+  to what the cell held on every PC, the author sees a red note under the cell that names the
+  rule, a pasted block applies what is valid and reports the rest once, and Edit History lists
+  each refusal as *Refused*. Edits queued while offline are checked when they arrive and refused
+  ones are reported to their author. One column per sheet can be the **Key column**: its values
+  must be unique and filled, and the flag is refused, with the rows listed, while they are not.
+  The settings live in the workbook (hidden names, kept in the .xlsx), plus ordinary Data
+  Validation so Excel shows the drop-downs; Excel ignores *who may edit*. In a workbook that is
+  not shared the types are checked on your PC but *who may edit* is not enforced (there is no
+  sign-in), and the dialog says so. Update every PC before relying on it: an older app does not
+  understand the server's refusal and reloads the workbook. Commands: `tracker.setColumn`,
+  `tracker.clearColumn`, `tracker.columns`. For features built on it, the engine and the server
+  expose the sheet's Key column and the guarded Status-list columns with their allowed values
+  (`gridcraft_engine::cmd::dex::tracker::{key_column, status_columns}`,
+  `Server::{tracker_key_column, tracker_status_columns}`).
 - **Nothing to save, nothing to lose.** Every edit is written to the server's disk (and flushed)
   before anyone else sees it. If the network drops, edits are kept and sent when it comes back
   (the status bar says "Offline · N edit(s) waiting"). Ctrl+S on a shared workbook keeps a named

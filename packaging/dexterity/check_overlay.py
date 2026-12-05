@@ -74,6 +74,10 @@ HOOKS = [
     ("crates/ui-egui/src/{ribbon.rs,ribbon/*.rs}", '"data.clearValidationCircles"', "Data Validation menu: Clear Validation Circles"),
     ("crates/ui-egui/src/{ribbon.rs,ribbon/*.rs}", "crate::dex_ui::outline_buttons(app, ui);", "Data: Auto Outline and Clear Outline"),
     ("crates/ui-egui/src/{ribbon.rs,ribbon/*.rs}", "crate::dex_ui::focus_cell_button(app, ui);", "View: Focus Cell"),
+    # Guarded tracker columns (crates/engine/src/cmd/dex/tracker.rs, dex_ui/tracker.rs): the check
+    # needs the regex crate (Pattern columns), and the column header menu offers the dialog.
+    ("crates/engine/Cargo.toml", "regex = { workspace = true }", "Tracker Column: Pattern columns use the regex crate"),
+    ("crates/ui-egui/src/{grid.rs,grid/*.rs}", '("Tracker Column…", "tracker.setColumn")', "column header menu: Tracker Column…"),
     # Highlight Row/Column (crates/ui-egui/src/dex_ui/highlight.rs): one setting, painted by us.
     ("crates/ui-egui/src/{grid.rs,grid/*.rs}", "crate::dex_ui::highlight::upstream_row(app, sel.active.row)", "GridCraft's own row band gives way to Highlight Row/Column (no band painted twice)"),
     ("crates/ui-egui/src/{grid.rs,grid/*.rs}", "crate::dex_ui::highlight::paint_headers(&painter, &geo, sh, app, &quads);", "Highlight Row/Column: the highlighted headers tinted stronger"),

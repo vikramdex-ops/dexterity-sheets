@@ -89,6 +89,8 @@ pub struct Collab {
     pub suite: crate::dex_ui::suite::Suite,
     /// Compare Files, Quality Check, Formula Diagnostics results (`dex_ui::tools`).
     pub tools: crate::dex_ui::tools::Tools,
+    /// Guarded tracker columns: the dialog and the notes under refused cells (`dex_ui::tracker`).
+    pub tracker: crate::dex_ui::tracker::TrackerUi,
     /// The template library (`dex_ui::templates`).
     pub templates: crate::dex_ui::templates::Templates,
     /// Automation rules of the shared workbook (`dex_ui::automation`).
@@ -426,6 +428,7 @@ fn change_server(app: &mut SheetApp) {
 pub fn tick(app: &mut SheetApp, ctx: &egui::Context) {
     #[cfg(not(target_arch = "wasm32"))]
     crate::dex_ui::recovery::tick(app);
+    crate::dex_ui::tracker::tick(app);
     crate::dex_ui::releases::tick(app);
     crate::dex_ui::share::tick(app);
     crate::dex_ui::highlight::tick(app, ctx);
@@ -698,6 +701,9 @@ fn message(app: &mut SheetApp, m: ServerMsg) {
                 sd.rejected(Some(cseq), &reason);
             }
             app.toast = Some((format!("The server refused an edit ({reason}); it was taken back and the workbook reloaded."), crate::now_ms()));
+        }
+        ServerMsg::Refused { book, cseq, dropped, refused, adjusted: _ } => {
+            crate::dex_ui::tracker::on_refused(app, &book, cseq, dropped, &refused);
         }
         ServerMsg::PeerMoved { book, peer } => {
             if let Some(sd) = app.collab.docs.iter_mut().find(|d| d.book.id == book) {
@@ -2193,6 +2199,9 @@ pub fn history_pane(app: &mut SheetApp, ui: &mut Ui) {
                 let new = if c.new.is_empty() { "(empty)".to_string() } else { c.new.clone() };
                 ui.label(RichText::new(format!("{old}  →  {new}")).monospace().size(11.5));
             }
+            if let Some(rule) = &c.refused {
+                ui.label(RichText::new(format!("Refused: {rule}")).color(t.danger).size(11.5));
+            }
         });
         ui.separator();
     }
@@ -2391,6 +2400,7 @@ pub fn update_badge(app: &mut SheetApp, ui: &mut Ui, t: &Tokens) {
         crate::dex_ui::share::windows(app, ui.ctx());
         crate::dex_ui::suite::windows(app, ui.ctx());
         crate::dex_ui::tools::windows(app, ui.ctx());
+        crate::dex_ui::tracker::window(app, ui.ctx());
         crate::dex_ui::templates::window(app, ui.ctx());
         crate::dex_ui::automation::window(app, ui.ctx());
         crate::dex_ui::people::windows(app, ui.ctx());

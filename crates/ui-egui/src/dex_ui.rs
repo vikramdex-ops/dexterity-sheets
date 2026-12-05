@@ -37,6 +37,7 @@ pub mod share;
 pub mod suite;
 pub mod templates;
 pub mod tools;
+pub mod tracker;
 use crate::icons::Icon;
 use crate::widgets::{small_button, small_split_button};
 
@@ -52,6 +53,7 @@ pub fn paint(p: &Painter, geo: &Geo, sh: &Sheet, app: &SheetApp, rows: (u32, u32
         return;
     }
     highlight::paint(p, geo, sh, app, rows, cols);
+    tracker::paint(p, geo, sh, app, rows, cols);
     if dex.circles.is_empty() {
         return;
     }
@@ -99,6 +101,7 @@ pub fn outline_buttons(app: &mut SheetApp, ui: &mut Ui) {
             app.run_or_alert("data.clearOutline", json!({}));
         }
         crosscheck::button(app, ui);
+        tracker::ribbon_button(app, ui);
     });
 }
 
@@ -112,6 +115,7 @@ pub fn run_command(app: &mut SheetApp, id: &str, p: &Json) -> Option<Result<Json
         "options.highlightActiveRow" => return Some(highlight::upstream_option(app, p)),
         _ if id.starts_with("suite.") => return suite::run_command(app, id, p),
         "automate.rules" => return Some(automation::run_command(app, p)),
+        "tracker.setColumn" => return tracker::run_command(app, id, p),
         "file.newFromTemplate" | "file.saveAsTemplate" => return templates::run_command(app, id, p),
         "data.keyedCompare" => return crosscheck::run_command(app, p),
         "versions.markIssued" | "versions.issued" | "review.changesSinceIssue" => return issued::run_command(app, id, p),

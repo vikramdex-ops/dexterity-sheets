@@ -35,6 +35,7 @@ pub mod proto;
 pub mod server;
 pub mod sync;
 pub mod tasks;
+pub mod tracker;
 
 #[cfg(test)]
 mod tests;

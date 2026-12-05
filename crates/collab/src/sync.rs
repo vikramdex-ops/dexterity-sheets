@@ -210,6 +210,33 @@ impl SharedDoc {
         Ok(RemoteEffect { cells: remote.cells.len(), user: user.to_string(), outgoing })
     }
 
+    /// A guarded tracker column turned down (or corrected) cells of our patch `cseq`. The server
+    /// ordered the rest (so `ordered` has already taken it in), or ordered nothing (`dropped`).
+    /// What the person sees goes back to what the server holds plus the edits still waiting, so
+    /// the refused cells show their old values on every PC. Returns an edit of the person's taken
+    /// in meanwhile, to send.
+    pub fn refused(&mut self, d: &mut DocState, cseq: u64, dropped: bool) -> Result<Option<(u64, WbPatch)>> {
+        if dropped {
+            self.pending.retain(|(pc, _)| *pc != cseq);
+            self.bases.remove(&cseq);
+        }
+        let outgoing = self.local_changes(d).ok().flatten();
+        let mut w = (*self.confirmed).clone();
+        for (_, pp) in &self.pending {
+            patch::apply(&mut w, pp)?;
+        }
+        let keep_sheet = d.wb.sheet(d.wb.active_sheet()).map(|s| s.name.clone());
+        let sheet_index = keep_sheet.and_then(|n| w.sheets.iter().position(|s| s.name == n)).unwrap_or(0);
+        w.set_active_sheet(sheet_index.min(w.sheets.len().saturating_sub(1)));
+        d.calc.rebuild(&w);
+        d.calc.recalc_all(&mut w);
+        d.wb = Arc::new(w);
+        d.saved = d.wb.clone();
+        d.revision += 1;
+        self.last_seen = d.wb.clone();
+        Ok(outgoing)
+    }
+
     /// The server could not order one of our patches: the replica must be reloaded. `cseq` is
     /// the refused patch; the server's decision is final, so it is dropped here rather than sent
     /// again after every reload (which would reload for ever).

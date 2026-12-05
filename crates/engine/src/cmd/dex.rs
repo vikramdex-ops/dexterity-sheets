@@ -19,6 +19,7 @@ mod diagnostics;
 pub mod issued;
 pub mod keyed;
 mod quality;
+pub mod tracker;
 
 /// Excel draws at most this many validation circles at a time.
 pub const MAX_CIRCLES: usize = 255;
@@ -45,6 +46,9 @@ pub struct DexState {
     /// How many times each command ran (ids only, never parameters), for the office server's
     /// feature-adoption report; the desktop app takes and resets it about once an hour.
     pub usage: std::collections::BTreeMap<String, u64>,
+    /// Edits a guarded tracker column refused or corrected locally, newest last: the front end
+    /// takes them to show the author why (`tracker::after_command`).
+    pub tracker_notes: Vec<tracker::Refusal>,
 }
 
 /// What Highlight Row/Column tints.
@@ -117,6 +121,7 @@ pub fn after_command(s: &mut Session, id: &str, params: &Json, result: &Result<J
         }
         return;
     }
+    tracker::after_command(s, id, before);
     let changed = before.is_some_and(|(uid, rev)| s.active().is_some_and(|d| d.uid == uid && d.revision != rev));
     if changed && repeatable(id) {
         let kept = match params {
@@ -251,6 +256,7 @@ pub fn specs() -> Vec<CommandSpec> {
     v.extend(issued::specs());
     v.extend(keyed::specs());
     v.extend(quality::specs());
+    v.extend(tracker::specs());
     v
 }
 
