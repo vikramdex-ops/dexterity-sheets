@@ -43,6 +43,9 @@ on its own, as their Windows account: nobody creates an account or types a passw
 - **Versions.** The server keeps a version every hour while a workbook is being edited, whenever
   someone presses Save, on request (Review › Versions › Keep version), and before any restore.
   Any version can be opened as a separate copy or restored for everyone.
+- **Projects.** A workbook can carry a project (job number, File › Info). The server keeps it in
+  the shared workbook's metadata and can list the shared workbooks of one project; a change of the
+  tag is recorded in the Edit History as a change to the whole workbook (the last one saved wins).
 - **Undo is yours.** Undo takes back your own edits, never someone else's.
 - **The status bar says where your edits are.** *Shared · saved on the server* only once the server has
   written every edit of yours to its disk; *saving N edit(s)* while they are on their way; *Offline · N
@@ -127,6 +130,25 @@ on its own, as their Windows account: nobody creates an account or types a passw
   item and Unwatch. Commands: `watch.add {sheet?, key?}` (the active row by default),
   `watch.remove`, `watch.list`. The notices are kind "Watched items" in the Notification
   settings and follow the hourly summary and mute.
+- **My trackers.** File › Home shows **My trackers** above Recent: four cards the server builds
+  for the signed-in person on request (`ClientMsg::MyTrackers` → `ServerMsg::MyTrackers`,
+  `mytrackers.rs`), cached per person for a minute and cleared for that person when they open a
+  workbook. (a) Their open assignments due within seven days or overdue, the Assigned to Me list
+  narrowed. (b) Watched items other people changed since the person last opened the workbook: the
+  server keeps no history of its watch notices, so this is read from the workbook's edit history
+  (`audit.jsonl`) at the item's row found by its Key value now (a row moved by a sort since the
+  edit may not match). (c) The last Quality Check (`qc-last.json`) of workbooks they created.
+  (d) Workbooks they have opened with the number of edits by others since: `opens/<user>.json`
+  holds when each was last opened, and the count is the history lines by other people after that
+  time, without ones a guarded column refused: it equals Edit History by others for the same
+  period. Only workbooks the person may open appear. Every line carries the workbook, sheet and
+  cell, so it opens there; a card holds 50 lines and says "+N more" (Assigned to Me, Watched
+  items). Signed out, the page says so and links to File › Shared; a person with nothing to show
+  gets one line instead of four empty cards. **Open My trackers at start-up** (off by default, kept
+  in `%APPDATA%\Dexterity Sheets\updates.json` with the other Dexterity settings). Command:
+  `home.myTrackers {show?, refresh?}` returns `{signedIn, summary}`. Out of scope: the management
+  view (Dexterity One). Budget: `my_trackers_40_ms` in `perf-budget.json`, checked by the
+  in-process test `forty_summaries_stay_inside_the_budget`.
 - **Connect quick panel.** The **Connect** button at the left of the status bar (with the number
   of open assignments) shows your recent mentions and assignments with Go to cell, opens People
   and Assigned to Me, and has **Discuss in Connect**: it opens Dexterity Connect's share dialog
@@ -277,6 +299,7 @@ on TCP **47812** (all interfaces; the installer's firewall rule opens it for the
 | `GET /api/v1/people/{user}/assigned` | `[{book, sheet, cell, title, status, due, link}]` (`due` is `YYYY-MM-DD` or null; `status` open or done) |
 | `GET /api/v1/people/{user}/mentions?since=<ISO 8601 or ms>` | `[{book, sheet, cell, from, text, at, link}]` (`at` in ISO 8601, oldest first) |
 | `GET /api/v1/books` | `[{id, name, sharer, online: [user], link}]` |
+| `GET /api/v1/trackers?project=<job>` | `{project, at, books: [{id, name, link, sharer, lastChange, statusColumns: [{sheet, column, counts: {value: n}}], overdue, qc: {at, profile, findings} or null}], restricted}` |
 
 `{user}` is `DOMAIN\user` URL-encoded (`dex%5Cpriya`), matched without regard to case; someone the
 server doesn't know gets `[]`. `book` is the workbook's name, `from` the name the mentioning person
@@ -285,6 +308,19 @@ shows, `sharer` and `online` Windows accounts. `link` is
 workbook port). A missing or refused token gets `401`, any other path `404`, a `since` that is not
 a time `400`. Requests are read with hard limits (16 KB of headers, no body, 5 seconds), on one
 thread per connection, at most 32 at once (`503` past that); at most 500 rows per answer.
+
+**Tracker roll-up for Dexterity One.** `GET /api/v1/trackers?project=P12513` is what Dexterity One's
+project card reads. It lists the shared workbooks tagged with that project (File > Info, case and
+spaces ignored), each with: `statusColumns`, one entry per guarded Status-list column with the
+number of cells holding each allowed value (a value not on the list counts as `(other)`, blanks
+are not counted); `overdue`, the open assignments in the workbook whose due date is before today;
+`qc`, the last Quality Check a server automation rule ran on it (`at`, `profile` which is null
+today, `findings`) or null when none has run; `lastChange`, when it was last edited (ms since
+1970, or null). Counts are taken from the server's current copy and `at` stamps the moment.
+A workbook limited to named people (or past its expiry date) is **not named**: it is only counted
+in `restricted`, because a token names no person whose access could be judged. No cell value
+leaves except those counts. No `project` gets `400`; a revoked token `401`; an untagged project
+gives `books: []`. The same hard limits apply, and at most 500 workbooks are listed.
 
 **Send notices to Connect.** With the hub's address (`https://<hub>:47900`), an integration token
 from Connect (Control room › Integrations) and, for a hub with its own certificate, that

@@ -4,7 +4,7 @@ use super::*;
 
 /// An edit as the server receives it from an older app or an offline queue: written straight
 /// into the patch, so the app's own local check never sees it.
-fn raw_patch(sheet: &str, cells: &[(&str, &str)]) -> WbPatch {
+pub(super) fn raw_patch(sheet: &str, cells: &[(&str, &str)]) -> WbPatch {
     use crate::patch::{CellChange, SheetPatch};
     let cells = cells
         .iter()
@@ -17,7 +17,7 @@ fn raw_patch(sheet: &str, cells: &[(&str, &str)]) -> WbPatch {
     WbPatch { sheets: vec![SheetPatch { name: sheet.into(), cells, ..Default::default() }], ..Default::default() }
 }
 
-fn send_raw(c: &Client, r: &Replica, cseq: u64, patch: WbPatch) {
+pub(super) fn send_raw(c: &Client, r: &Replica, cseq: u64, patch: WbPatch) {
     c.send(ClientMsg::Patch { book: r.sd.book.id.clone(), cseq, patch, base: None });
 }
 

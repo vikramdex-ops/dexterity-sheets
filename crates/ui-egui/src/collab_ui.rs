@@ -93,6 +93,8 @@ pub struct Collab {
     pub tracker: crate::dex_ui::tracker::TrackerUi,
     /// The template library (`dex_ui::templates`).
     pub templates: crate::dex_ui::templates::Templates,
+    /// The project tag and the server's list of workbooks by project (`dex_ui::project`).
+    pub project: crate::dex_ui::project::ProjectUi,
     /// Automation rules of the shared workbook (`dex_ui::automation`).
     pub automation: crate::dex_ui::automation::Automation,
     /// Highlight Row/Column's remembered setting (`dex_ui::highlight`).
@@ -101,6 +103,8 @@ pub struct Collab {
     pub people: crate::dex_ui::people::People,
     /// Items watched by key and the Watched items window (`dex_ui::watch`).
     pub watch: crate::dex_ui::watch::Watches,
+    /// The My trackers start page (`dex_ui::mytrackers`).
+    pub my: crate::dex_ui::mytrackers::State,
     pub client: Option<Client>,
     pub status: Status,
     pub me: Option<UserInfo>,
@@ -597,6 +601,7 @@ fn message(app: &mut SheetApp, m: ServerMsg) {
     match m {
         ServerMsg::Books { books } => {
             app.collab.books = books;
+            crate::dex_ui::project::on_books(app);
             if let Some(uid) = app.collab.share_after_sign_in.take()
                 && let Err(e) = share_doc(app, uid, None)
             {
@@ -798,9 +803,11 @@ fn message(app: &mut SheetApp, m: ServerMsg) {
         },
         ServerMsg::Notice { notice } => crate::dex_ui::share::notice(app, notice),
         ServerMsg::Templates { templates } => crate::dex_ui::templates::on_list(app, templates),
+        ServerMsg::ProjectBooks { project, books } => crate::dex_ui::project::on_project_books(app, project, books),
         ServerMsg::People { people } => crate::dex_ui::people::on_people(app, people),
         ServerMsg::Assigned { items } => crate::dex_ui::people::on_assigned(app, items),
         ServerMsg::Watches { items } => crate::dex_ui::watch::on_watches(app, items),
+        ServerMsg::MyTrackers { summary } => crate::dex_ui::mytrackers::on_summary(app, summary),
         ServerMsg::Rules { book, rules } => crate::dex_ui::automation::on_rules(app, book, rules),
         ServerMsg::Template { info, xlsx, sha256 } => crate::dex_ui::templates::on_template(app, info, &xlsx, &sha256),
         ServerMsg::Ok { what } => {
@@ -832,6 +839,9 @@ pub fn run_command(app: &mut SheetApp, id: &str, p: &Json) -> Option<Result<Json
         return Some(r);
     }
     if let Some(r) = crate::dex_ui::people::run_command(app, id, p) {
+        return Some(r);
+    }
+    if let Some(r) = crate::dex_ui::mytrackers::run_command(app, id, p) {
         return Some(r);
     }
     if let Some(r) = crate::dex_ui::watch::run_command(app, id, p) {

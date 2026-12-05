@@ -32,6 +32,7 @@ const REACHABLE: &[(&str, &str)] = &[
     ("Discuss in Connect", "collab.discussInConnect"),
     ("Tracker Column dialog", "tracker.setColumn"),
     ("Watched items window", "watch.list"),
+    ("My trackers (File › Home)", "home.myTrackers"),
 ];
 
 fn person(user: &str, display: &str, online: bool, books: &[(&str, &str)]) -> gridcraft_collab::proto::PersonInfo {
@@ -154,6 +155,23 @@ fn dex_watch_commands_need_a_shared_spreadsheet_and_the_list_says_when_signed_ou
     h.run_steps(3);
     assert!(h.query_by_label_contains("to see the items you watch").is_some(), "signed out: the window says so");
     h.state_mut().run("watch.list", json!({})).expect("list without opening");
+}
+
+/// My trackers: signed out, File › Home says so and how to connect, and shows no empty cards.
+#[test]
+fn dex_my_trackers_signed_out_shows_connection_help_and_no_empty_cards() {
+    let mut h = app();
+    let r = h.state_mut().run("home.myTrackers", json!({"show": true})).expect("command");
+    assert_eq!(r["signedIn"], json!(false));
+    assert!(r["summary"].is_null(), "no summary without a server");
+    h.run_steps(3);
+    assert_eq!(h.state().backstage.as_ref().map(|b| b.page.id()), Some("home"), "the command opens File › Home");
+    assert!(h.query_by_label_contains("not signed in to the office server").is_some(), "the page says so");
+    assert!(h.query_by_label_contains("Connect to the office server").is_some(), "and how to connect");
+    for card in ["Due soon or overdue", "Watched items that changed", "Quality Check of my workbooks", "Changed since you last opened"] {
+        assert!(h.query_by_label_contains(card).is_none(), "no empty card: {card}");
+    }
+    assert!(!h.state().collab.releases.prefs.open_my_trackers, "opening at start-up is off by default");
 }
 
 /// A watched-item notice goes through the same settings as every other: the kind can be turned
