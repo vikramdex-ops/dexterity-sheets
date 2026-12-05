@@ -30,6 +30,8 @@ const REACHABLE: &[(&str, &str)] = &[
     ("Mark an assignment done", "collab.setAssignment"),
     ("Connect quick panel", "collab.connectPanel"),
     ("Discuss in Connect", "collab.discussInConnect"),
+    ("Morning digest setting", "collab.digest"),
+    ("Nudge in the digest", "collab.nudge"),
 ];
 
 fn person(user: &str, display: &str, online: bool, books: &[(&str, &str)]) -> gridcraft_collab::proto::PersonInfo {
@@ -144,4 +146,75 @@ fn every_dexterity_command_is_reachable_through_the_window() {
         }
     }
     assert!(broken.is_empty(), "Dexterity features no longer reachable:\n{}", broken.join("\n"));
+}
+
+fn digest_notice() -> gridcraft_collab::proto::Notice {
+    use gridcraft_collab::proto::{DigestGroup, DigestItem};
+    let item = |cell: &str, due: &str| DigestItem {
+        book: "line-1".into(),
+        book_name: "Line list 100".into(),
+        sheet: "Line List".into(),
+        cell: cell.into(),
+        title: "Check the rating".into(),
+        due: due.into(),
+    };
+    gridcraft_collab::proto::Notice {
+        kind: "digest".into(),
+        by: "Overdue digest".into(),
+        text: "3 overdue item(s) for 2 people".into(),
+        groups: vec![
+            DigestGroup {
+                user: r"dds\anita".into(),
+                display: "Anita Rao".into(),
+                total: 2,
+                items: vec![item("B4", "2026-11-01"), item("B9", "2026-11-05")],
+            },
+            DigestGroup { user: r"dds\rahul".into(), display: "Rahul".into(), total: 1, items: vec![item("C2", "2026-11-03")] },
+        ],
+        ..Default::default()
+    }
+}
+
+/// The digest in the Notifications panel: a group per person with its count and Go to cell on each
+/// item; Nudge opens Connect's share dialog with that person's list and only when Connect is
+/// installed; nothing is handed to Windows until Nudge is used, and nothing is sent by Sheets.
+#[test]
+fn dex_digest_groups_by_person_and_nudge_opens_the_share_dialog() {
+    use gridcraft_ui_egui::dex_ui::suite::{self, Installed};
+    let mut h = app();
+    suite::set_installed(h.state_mut(), Installed::default());
+    gridcraft_ui_egui::dex_ui::share::notice(h.state_mut(), digest_notice());
+    h.state_mut().run("collab.notifications", json!({})).expect("panel");
+    h.run_steps(3);
+    assert!(h.query_by_label("Anita Rao (2)").is_some() && h.query_by_label("Rahul (1)").is_some());
+    assert_eq!(h.query_all_by_label("Go to cell").count(), 3, "one per item");
+    // Connect is not installed: Nudge is there but cannot be used, and says why.
+    assert_eq!(h.query_all_by_label("Nudge").count(), 2);
+    let e = h.state_mut().run("collab.nudge", json!({"user": r"dds\anita"})).expect_err("no Connect");
+    assert!(e.contains("not installed"), "{e}");
+    assert!(h.state().collab.suite.opened.is_empty());
+    // A person with nothing overdue in the digest is refused rather than guessed.
+    let e = h.state_mut().run("collab.nudge", json!({"user": r"dds\nobody"})).expect_err("not in the digest");
+    assert!(e.contains("nothing overdue"), "{e}");
+
+    // Connect installed: the link carries only that person's list and opens Connect's share dialog.
+    suite::set_installed(h.state_mut(), Installed { connect: true, ..Installed::default() });
+    let shown = h.state_mut().run("collab.nudge", json!({"user": "DDS\\Anita", "open": false})).expect("url");
+    let url = shown["url"].as_str().expect("url").to_string();
+    assert!(url.starts_with("dexconnect://share?"), "{url}");
+    assert!(url.contains("Anita%20Rao") && url.contains("B4") && url.contains("B9") && !url.contains("Rahul"), "{url}");
+    assert!(h.state().collab.suite.opened.is_empty(), "open:false hands nothing to Windows");
+    h.state_mut().run("collab.nudge", json!({"user": r"dds\rahul"})).expect("opens");
+    assert_eq!(h.state().collab.suite.opened.len(), 1);
+    assert!(h.state().collab.suite.opened[0].contains("C2"));
+}
+
+/// The morning digest is set on the server: not signed in, the command says so, and people can
+/// turn the notice kind off.
+#[test]
+fn dex_digest_setting_needs_the_server_and_a_real_time() {
+    let mut h = app();
+    let e = h.state_mut().run("collab.digest", json!({"enabled": true})).expect_err("not signed in");
+    assert!(e.contains("Connect to the office server"), "{e}");
+    assert!(gridcraft_ui_egui::dex_ui::share::kinds().contains_key("digest"), "people can turn the digest notice off");
 }

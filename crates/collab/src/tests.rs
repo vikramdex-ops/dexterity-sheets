@@ -1735,3 +1735,132 @@ fn the_read_api_parser_is_strict() {
     assert_eq!(parse_since("2026-11-12").map(|t| t > 0), Some(true));
     assert_eq!(parse_since("soon"), None);
 }
+
+// ---------------------------------------------------------------------------------------------
+// The morning overdue digest.
+
+fn digest_time(day: u32, h: u32, m: u32) -> chrono::NaiveDateTime {
+    chrono::NaiveDate::from_ymd_opt(2031, 1, day).and_then(|d| d.and_hms_opt(h, m, 0)).expect("time")
+}
+
+fn digest_setting(c: &Client, enabled: bool, time: &str) -> (bool, String) {
+    c.send(ClientMsg::SetDigest { enabled, time: time.into() });
+    match recv(c, |e| matches!(e, crate::client::Event::Message(ServerMsg::Digest { .. }))) {
+        crate::client::Event::Message(ServerMsg::Digest { enabled, time }) => (enabled, time),
+        _ => unreachable!(),
+    }
+}
+
+/// One digest a morning for the person who turned it on, grouped by assignee with the right
+/// counts, from the workbooks they created or assigned from; none when nothing is overdue, none
+/// before their time, none twice (not even after a restart), none for someone with nothing to do
+/// with the items, and none after they opt out.
+#[test]
+fn the_morning_digest_is_one_notice_a_day_grouped_by_assignee() {
+    let lab = Lab::new("digest");
+    crate::server::set_profile(&lab.dir, "userc", "User C", crate::proto::Role::Editor).expect("user");
+    let a = lab.connect("usera");
+    let b = lab.connect("userb");
+    let c = lab.connect("userc");
+    share(&a, "Mine", &rich_workbook());
+    let id = Replica::opened(&a).sd.book.id.clone();
+    // B's own workbook: A assigns from it, which counts for A's digest too.
+    share(&b, "Theirs", &rich_workbook());
+    let other = Replica::opened(&b).sd.book.id.clone();
+    let assign = |book: &str, who: &str, cell: &str, due: &str| ClientMsg::Assign {
+        book: book.into(),
+        sheet: "Sheet1".into(),
+        cell: cell.into(),
+        user: who.into(),
+        title: format!("Check {cell}"),
+        due: Some(due.into()),
+        status: None,
+    };
+
+    // The setting is the person's own, a time of day is required, and the default time is 09:30.
+    c.send(ClientMsg::GetDigest);
+    let got = match recv(&c, |e| matches!(e, crate::client::Event::Message(ServerMsg::Digest { .. }))) {
+        crate::client::Event::Message(ServerMsg::Digest { enabled, time }) => (enabled, time),
+        _ => unreachable!(),
+    };
+    assert_eq!(got, (false, "09:30".to_string()));
+    a.send(ClientMsg::SetDigest { enabled: true, time: "half past nine".into() });
+    assert!(error(&a).0.contains("HH:MM"));
+    assert_eq!(digest_setting(&a, true, "9:30"), (true, "09:30".to_string()));
+    digest_setting(&c, true, "09:30");
+
+    // Nothing overdue yet: no digest, not even an empty one.
+    assert_eq!(lab._server.run_digests_at(digest_time(10, 10, 0)), 0);
+
+    // Two people with something overdue (one of B's items in B's book), one not yet due, one done.
+    a.send(assign(&id, "userb", "B4", "2020-01-05"));
+    a.send(assign(&id, "userc", "B5", "2020-02-01"));
+    a.send(assign(&id, "userc", "B6", "2040-01-01"));
+    a.send(assign(&other, "userc", "B7", "2020-03-01"));
+    a.send(assign(&id, "userb", "B8", "2020-01-06"));
+    for _ in 0..5 {
+        recv(&a, |e| matches!(e, crate::client::Event::Message(ServerMsg::Ok { .. })));
+    }
+    b.send(ClientMsg::ListAssigned);
+    let done = assigned(&b).into_iter().find(|x| x.cell == "B8").expect("B8");
+    b.send(ClientMsg::SetAssignment { book: id.clone(), id: done.id, status: "done".into() });
+    recv(&b, |e| matches!(e, crate::client::Event::Message(ServerMsg::Assigned { .. })));
+
+    // Before their time: nothing. At it: one digest, for A only (C has nothing to do with these
+    // items: they neither created those workbooks nor assigned from them).
+    assert_eq!(lab._server.run_digests_at(digest_time(11, 9, 29)), 0);
+    assert_eq!(lab._server.run_digests_at(digest_time(11, 9, 30)), 1);
+    let n = notice_of(&a, "digest");
+    let counts: Vec<(String, usize)> = n.groups.iter().map(|g| (g.user.clone(), g.total)).collect();
+    assert_eq!(counts, vec![("userb".to_string(), 1), ("userc".to_string(), 2)], "{n:?}");
+    assert!(n.groups.iter().all(|g| g.items.len() == g.total), "every item is listed");
+    let g = &n.groups[1];
+    assert!(g.items.iter().any(|i| i.book == id && i.cell == "B5" && i.sheet == "Sheet1" && i.due == "2020-02-01"), "{g:?}");
+    assert!(g.items.iter().any(|i| i.book == other && i.cell == "B7"), "from the workbook A assigned from: {g:?}");
+    assert!(g.items.iter().all(|i| i.due.as_str() < "2031-01-11"), "only what is overdue");
+    assert!(n.text.contains("3 overdue") && n.text.contains("2 people"), "{}", n.text);
+
+    // Once a day: not again later that day, and not after the server restarts.
+    assert_eq!(lab._server.run_digests_at(digest_time(11, 12, 0)), 0);
+    let again = lab.restarted();
+    assert_eq!(again._server.run_digests_at(digest_time(11, 13, 0)), 0);
+
+    // Opting out stops it the next morning; opting back in starts the morning after.
+    assert_eq!(digest_setting(&a, false, "09:30"), (false, "09:30".to_string()));
+    assert_eq!(again._server.run_digests_at(digest_time(12, 9, 45)), 0);
+    digest_setting(&a, true, "09:30");
+    assert_eq!(again._server.run_digests_at(digest_time(13, 9, 45)), 1);
+}
+
+/// The "overdue items" step of an automation rule feeds the digest of the workbook's creator,
+/// listed apart because those rows are not assigned to anyone; Go to cell points at the row.
+#[test]
+fn the_digest_lists_what_automation_finds_overdue_in_a_workbook_the_person_created() {
+    let lab = Lab::new("digest-automation");
+    let a = lab.connect("usera");
+    let mut s = Session::new();
+    s.new_workbook();
+    s.execute(
+        "range.setValues",
+        json!({"range": "A1", "values": [["Task", "Due", "Status"], ["Pipe rack", 40000, "Open"], ["Valves", 90000, "Open"]]}),
+    )
+    .expect("values");
+    share(&a, "Tracker", &wb(&s));
+    let id = Replica::opened(&a).sd.book.id.clone();
+    let rule = crate::proto::Rule {
+        name: "Weekly check".into(),
+        enabled: true,
+        trigger: crate::proto::Trigger::Schedule { every: "weekly".into(), day: 0, time: "00:00".into() },
+        actions: vec![crate::proto::Action::Overdue { date_column: "B".into(), status_column: "C".into(), done: "Completed".into() }],
+        ..Default::default()
+    };
+    a.send(ClientMsg::SetRules { book: id.clone(), rules: vec![rule] });
+    recv(&a, |e| matches!(e, crate::client::Event::Message(ServerMsg::Rules { .. })));
+    digest_setting(&a, true, "09:30");
+    assert_eq!(lab._server.run_digests_at(digest_time(14, 9, 30)), 1);
+    let n = notice_of(&a, "digest");
+    assert_eq!(n.groups.len(), 1, "{n:?}");
+    let g = &n.groups[0];
+    assert!(g.user.is_empty() && g.total == 1, "{g:?}");
+    assert_eq!((g.items[0].book.as_str(), g.items[0].sheet.as_str(), g.items[0].cell.as_str()), (id.as_str(), "Sheet1", "B2"));
+}

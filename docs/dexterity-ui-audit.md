@@ -55,6 +55,7 @@ Draw tab's pen strokes, and printing to a real printer.
 | Screen | What | Why not now |
 |---|---|---|
 | Conditional Formatting Rules Manager | Edit Rule (change a rule in place) | the rule editor upstream is building (`cond_format_rules.rs`) would conflict; New Rule plus Delete covers it meanwhile |
+| Notifications › Settings › Morning digest, and the digest in the Notifications panel (groups by person, Go to cell, Nudge) | not photographed yet; driven by `crates/ui-egui/tests/it/dex_features.rs` | real; the setting needs the office server (it says so when signed out); Nudge is greyed out with the reason when Dexterity Connect is not installed | the setting is edited in a collapsed Settings section of the panel |
 | Page Setup dialog | margins only; page size, orientation, print titles and scaling are on the Page Layout tab rather than in the dialog | works through the ribbon; a full dialog is an upstream GridCraft item (`docs/ui-parity.md`) |
 | Move or Copy | the position is typed as a number, not picked from a list of sheets | works; a list is an upstream item |
 | Unhide (sheet) | opens even when no sheet is hidden (Excel greys it out) | harmless: OK with no sheet does nothing |

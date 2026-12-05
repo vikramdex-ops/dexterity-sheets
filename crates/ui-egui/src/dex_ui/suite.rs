@@ -343,7 +343,7 @@ fn projects(app: &mut SheetApp) -> Vec<Project> {
 
 /// Hands a suite link to Windows, which starts the app that registered its scheme. Refuses
 /// every other address. Outside the desktop app the address is only recorded.
-fn launch(app: &mut SheetApp, url: &str) -> Result<Json, String> {
+pub(crate) fn launch(app: &mut SheetApp, url: &str) -> Result<Json, String> {
     if suite_scheme(url).is_none() {
         return Err("Only links to the Dexterity office apps are opened here.".into());
     }

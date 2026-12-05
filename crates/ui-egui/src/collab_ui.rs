@@ -792,6 +792,10 @@ fn message(app: &mut SheetApp, m: ServerMsg) {
         ServerMsg::Templates { templates } => crate::dex_ui::templates::on_list(app, templates),
         ServerMsg::People { people } => crate::dex_ui::people::on_people(app, people),
         ServerMsg::Assigned { items } => crate::dex_ui::people::on_assigned(app, items),
+        ServerMsg::Digest { enabled, time } => {
+            app.collab.share.digest_time = time.clone();
+            app.collab.share.digest = Some(proto::DigestSettings { enabled, time });
+        }
         ServerMsg::Rules { book, rules } => crate::dex_ui::automation::on_rules(app, book, rules),
         ServerMsg::Template { info, xlsx, sha256 } => crate::dex_ui::templates::on_template(app, info, &xlsx, &sha256),
         ServerMsg::Ok { what } => {

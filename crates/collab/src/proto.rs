@@ -127,6 +127,13 @@ pub enum ClientMsg {
         book: String,
         id: String,
     },
+    /// The person's own morning digest setting.
+    GetDigest,
+    /// Turns the morning digest on or off and sets its time (`HH:MM`, the server's clock).
+    SetDigest {
+        enabled: bool,
+        time: String,
+    },
     /// The office's approved templates.
     ListTemplates,
     /// One template's workbook, to create a new spreadsheet from (a copy: never linked to it).
@@ -510,7 +517,7 @@ pub struct Notice {
     pub id: String,
     pub time: i64,
     /// `shared`, `permission`, `revoked`, `mention`, `mentionNoAccess`, `assigned`,
-    /// `assignmentDone`, `changed`, `update`, `recovery`.
+    /// `assignmentDone`, `changed`, `update`, `recovery`, `digest`.
     pub kind: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub book: String,
@@ -530,7 +537,57 @@ pub struct Notice {
     /// A mention: where it was written, `comment`, `note` or `cell` (empty: a comment).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub source: String,
+    /// A `digest` notice: the overdue items, grouped by who they are assigned to.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub groups: Vec<DigestGroup>,
 }
+
+/// One person's overdue items in a morning digest (`user` empty: items found by an automation
+/// rule, which are not assigned to anyone).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct DigestGroup {
+    /// The assignee's account in lower case.
+    pub user: String,
+    pub display: String,
+    /// How many items are overdue (`items` holds at most the first [`DIGEST_ITEMS`]).
+    pub total: usize,
+    pub items: Vec<DigestItem>,
+}
+
+/// One overdue item of a digest.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct DigestItem {
+    pub book: String,
+    pub book_name: String,
+    pub sheet: String,
+    pub cell: String,
+    pub title: String,
+    /// `YYYY-MM-DD`.
+    pub due: String,
+}
+
+/// Most items one person's group lists in a digest.
+pub const DIGEST_ITEMS: usize = 50;
+
+/// A person's morning digest setting, kept on the server.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct DigestSettings {
+    pub enabled: bool,
+    /// `HH:MM` on the server's clock.
+    pub time: String,
+}
+
+impl Default for DigestSettings {
+    fn default() -> DigestSettings {
+        DigestSettings { enabled: false, time: DIGEST_TIME.into() }
+    }
+}
+
+/// When the morning digest comes unless the person picks another time (server clock).
+pub const DIGEST_TIME: &str = "09:30";
 
 /// A `dexterity://` link to a shared workbook on `server` (`host:port`), which opens it in the
 /// app after the person's own permissions are checked. It carries no secret.
@@ -833,6 +890,11 @@ pub enum ServerMsg {
     Rules {
         book: String,
         rules: Vec<Rule>,
+    },
+    /// The person's morning digest setting.
+    Digest {
+        enabled: bool,
+        time: String,
     },
     Template {
         info: TemplateInfo,

@@ -62,6 +62,19 @@ on its own, as their Windows account: nobody creates an account or types a passw
   the server (`notices/<user>.jsonl`). The status bar's **Notifications** lists them; its
   settings turn notifications off, pick the kinds, mute single workbooks, or collect them into one
   summary an hour.
+- **Morning digest.** Notifications › Settings › **Morning digest** (off by default, per person,
+  kept on the server in `digest.json`) sends one notice a day at the time you choose (default
+  09:30 on the **office server's clock**, which the setting says). It lists what is overdue:
+  assigned cells (due date before today, not done) in the workbooks you created or assigned from,
+  plus the "overdue items" step of the automation rules of workbooks you created, grouped by
+  assignee (rule findings, which belong to nobody, are listed last), each with **Go to cell**. No
+  notice when nothing is overdue. The server records the day before it sends, so a restart never
+  sends a second one; turning it on after the day's time has passed starts the next morning. Each
+  group has **Nudge**, which opens Dexterity Connect's share dialog (`dexconnect://share?...`)
+  with that person's list and a link to their first cell; nothing is sent until you press Share
+  in Connect. Without Connect on the PC, Nudge is greyed out and says why. Commands:
+  `collab.digest` (`{enabled?, time?}`), `collab.nudge` (`{user, open?: false}` returns the link
+  without opening it).
 - **People.** Review › People lists everyone on the office server: the name they chose, their
   Windows account, their colour, online or offline, and the shared spreadsheets they have open
   (only those you may open yourself; nobody sees anyone's devices or keys). The server sends the
