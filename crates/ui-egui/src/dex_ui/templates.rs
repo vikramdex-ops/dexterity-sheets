@@ -37,6 +37,7 @@ pub struct Templates {
     category: String,
     description: String,
     mandatory: String,
+    default_profile: String,
     office: bool,
     /// Replace a personal template of the same name.
     overwrite: bool,
@@ -107,15 +108,17 @@ fn personal(dir: Option<PathBuf>) -> Vec<(String, PathBuf)> {
     v
 }
 
-/// A new, unsaved spreadsheet with the template's content (named like Excel's: "Name1").
-fn create(app: &mut SheetApp, name: &str, wb: Workbook) {
+/// A new, unsaved spreadsheet with the template's content (named like Excel's: "Name1"). It
+/// records which template it was made from (`office`: an office template; none: a personal one).
+fn create(app: &mut SheetApp, name: &str, mut wb: Workbook, office: Option<&TemplateInfo>) {
+    super::qc::stamp(&mut wb, office, name);
     let mut doc = gridcraft_engine::DocState::new(wb, None, format!("{name}1"), gridcraft_engine::Trust::FromFile);
     doc.saved = Arc::new(Workbook::new());
     app.session.add_document(doc);
     app.backstage = None;
 }
 
-fn ask_list(app: &mut SheetApp) {
+pub(crate) fn ask_list(app: &mut SheetApp) {
     if app.collab.signed_in() && !app.collab.templates.asked {
         app.collab.templates.asked = true;
         app.collab.send(ClientMsg::ListTemplates);
@@ -137,7 +140,7 @@ pub fn on_template(app: &mut SheetApp, info: TemplateInfo, xlsx: &str, sha256: &
                 app.collab.templates.create_when_got = None;
                 app.collab.templates.waiting_since = None;
                 app.collab.templates.window = false;
-                create(app, &info.name, wb.clone());
+                create(app, &info.name, wb.clone(), Some(&info));
             }
             app.collab.templates.got = Some((info.id, Arc::new(wb)));
         }
@@ -155,7 +158,7 @@ pub fn on_template(app: &mut SheetApp, info: TemplateInfo, xlsx: &str, sha256: &
 
 /// `file.newFromTemplate {id? | personal? | show?}` (with neither template named: the office
 /// and personal lists; `show: true`, a menu-style call, opens the Templates window too) and
-/// `file.saveAsTemplate {name, office?, category?, description?, mandatory?, overwrite?}`.
+/// `file.saveAsTemplate {name, office?, category?, description?, mandatory?, defaultProfile?, overwrite?}`.
 pub fn run_command(app: &mut SheetApp, id: &str, p: &Json) -> Option<Result<Json, String>> {
     let s = |k: &str| p.get(k).and_then(Json::as_str).map(str::to_string);
     Some(match id {
@@ -168,7 +171,7 @@ pub fn run_command(app: &mut SheetApp, id: &str, p: &Json) -> Option<Result<Json
                         gridcraft_engine::io::open_bytes("template.xlsx", &b).map(|(w, _)| w).map_err(|e| e.to_string())
                     }) {
                         Ok(wb) => {
-                            create(app, &name, wb);
+                            create(app, &name, wb, None);
                             Ok(Json::Null)
                         }
                         Err(e) => Err(e),
@@ -223,6 +226,7 @@ pub fn run_command(app: &mut SheetApp, id: &str, p: &Json) -> Option<Result<Json
                     category: s("category").unwrap_or_default(),
                     description: s("description").unwrap_or_default(),
                     mandatory: s("mandatory").unwrap_or_default(),
+                    default_profile: s("defaultProfile").unwrap_or_default(),
                     sha256: Some(proto::sha256_hex(&bytes)),
                     xlsx: proto::b64(&bytes),
                 });
@@ -382,6 +386,9 @@ pub fn window(app: &mut SheetApp, ctx: &egui::Context) {
                         ui.colored_label(egui::Color32::from_rgb(0xd0, 0x70, 0x00), format!("Required for: {}", tpl.mandatory));
                     }
                     ui.label(&tpl.description);
+                    if !tpl.default_profile.is_empty() {
+                        ui.label(RichText::new(format!("Quality Check profile: {}", tpl.default_profile)).weak());
+                    }
                     ui.label(RichText::new(format!("Version {} · updated {} by {}", tpl.version, when(tpl.updated), tpl.updated_by)).weak());
                     match &t.got {
                         Some((id, wb)) if *id == tpl.id => preview(ui, wb),
@@ -431,7 +438,10 @@ pub fn window(app: &mut SheetApp, ctx: &egui::Context) {
                     ui.text_edit_singleline(&mut t.description);
                     ui.end_row();
                     ui.label("Required for");
-                    ui.add(egui::TextEdit::singleline(&mut t.mandatory).hint_text("leave empty if optional"));
+                    ui.add(egui::TextEdit::singleline(&mut t.mandatory).hint_text("leave empty if optional; the first kind is the kind of tracker"));
+                    ui.end_row();
+                    ui.label("Quality Check profile");
+                    ui.add(egui::TextEdit::singleline(&mut t.default_profile).hint_text("name of the profile to run by default (optional)"));
                     ui.end_row();
                 }
             }
@@ -457,10 +467,10 @@ pub fn window(app: &mut SheetApp, ctx: &egui::Context) {
         Some(("create", id)) => {
             let id = id.as_str().unwrap_or_default().to_string();
             let got = app.collab.templates.got.clone().filter(|(g, _)| *g == id);
-            let name = app.collab.templates.list.iter().find(|x| x.id == id).map(|x| x.name.clone()).unwrap_or_default();
+            let info = app.collab.templates.list.iter().find(|x| x.id == id).cloned().unwrap_or_default();
             match got {
                 Some((_, wb)) => {
-                    create(app, &name, (*wb).clone());
+                    create(app, &info.name, (*wb).clone(), Some(&info));
                     open = false;
                 }
                 // Not downloaded yet: the window stays, with a spinner, until it arrives
@@ -483,7 +493,7 @@ pub fn window(app: &mut SheetApp, ctx: &egui::Context) {
         }
         Some(("save", _)) => {
             let t = &app.collab.templates;
-            let p = json!({"name": t.name, "office": t.office, "category": t.category, "description": t.description, "mandatory": t.mandatory, "overwrite": t.overwrite});
+            let p = json!({"name": t.name, "office": t.office, "category": t.category, "description": t.description, "mandatory": t.mandatory, "defaultProfile": t.default_profile, "overwrite": t.overwrite});
             match run_command(app, "file.saveAsTemplate", &p) {
                 Some(Ok(_)) => {
                     app.collab.templates.error = None;

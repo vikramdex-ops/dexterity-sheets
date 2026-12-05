@@ -98,6 +98,39 @@ property `Project` (Excel: File › Info › Properties › Advanced Properties 
 status bar, and for a shared workbook the office server keeps it in the workbook's metadata
 (`workbook.booksForProject {project}` lists the shared workbooks of a project the person may open).
 
+## Quality Check profiles and the required template
+
+A **profile** is a named list of the ordinary `rules` of `data.qualityCheck`, stored exactly as
+given (the rule kinds are `quality.rs`'s to define; a profile does not interpret them). Personal
+profiles are files in `%APPDATA%\Dexterity Sheets\QcProfiles`. The office's are on the server in
+`qc-profiles/`, next to `templates/`: only administrators publish or remove them, every publish of
+a name is its next version, and a removed one is kept in `trash/qc-profiles`.
+
+- `data.qualityCheck {profile: "name"}` runs one (a personal profile first, then the office's).
+  With neither `profile` nor `rules`, a workbook whose default profile is recorded runs that; if
+  that profile is not available on this PC the standard checks run and the result's `note` says
+  so. `profile: ""` asks for the standard checks. `profile` together with `rules` is an error.
+- A rule naming a column the checked range does not have is **not run**: it is listed in
+  `skipped`, shown as a `notRun` row, and the other rules still run. (Explicit `rules` keep their
+  old behaviour: that is still an error.)
+- A template's metadata has `defaultProfile`: the name of the profile a workbook made from it runs
+  by default. It is recorded in the new workbook as the custom property `Dexterity QC Profile`;
+  the server's Quality Check automation action runs the office's copy of it.
+- Commands (UI-only): `qc.profiles {show?}` → `{personal, office, default, signedIn}`,
+  `qc.saveProfile {name, rules, description?, office?, overwrite?}`,
+  `qc.deleteProfile {name, office?}`. The window is Quality Check › Manage profiles.
+
+**Required template.** File › New from a template writes the custom properties
+`Dexterity Template Id`, `Dexterity Template` and `Dexterity Template Version` ("created from
+template X version N"), and the kind of tracker (`Tracker Type`, the first kind in the template's
+"Required for") and default profile. The kind can be set by hand: `workbook.setTrackerType {kind}`
+(File › Info); `workbook.provenance` reports all of it. When the workbook has a project tag, a
+kind of tracker, and the office library marks a template "required for" that kind, a workbook not
+made from it shows a yellow bar once and adds one `requiredTemplate` finding to Quality Check
+(`requiredTemplate` in the result says `ok`, `notFromRequired`, `templateUnknown` or
+`notApplicable`). It is a warning only. A workbook with no record of its origin is
+`templateUnknown`: no bar, no finding. Any version of the required template counts.
+
 ## What is not offered, and why
 
 - **Look up in Datum.** Datum's links name an internal component id or sector code, and the

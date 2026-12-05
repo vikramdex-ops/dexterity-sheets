@@ -163,11 +163,29 @@ pub enum ClientMsg {
         /// Workflows this template is required for ("Document register for client submissions").
         #[serde(default)]
         mandatory: String,
+        /// The Quality Check profile (by name) a workbook made from this template runs by default.
+        #[serde(default)]
+        default_profile: String,
         xlsx: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         sha256: Option<String>,
     },
     DeleteTemplate {
+        id: String,
+    },
+    /// The office's Quality Check profiles (`qc-profiles/`).
+    ListQcProfiles,
+    /// Adds or replaces (same `id`) an office Quality Check profile: administrators only. `rules`
+    /// are the ordinary `rules` of `data.qualityCheck`, stored as given.
+    PublishQcProfile {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<String>,
+        name: String,
+        #[serde(default)]
+        description: String,
+        rules: serde_json::Value,
+    },
+    DeleteQcProfile {
         id: String,
     },
     /// Who may open a shared workbook and what they may do (its creator or an administrator).
@@ -562,11 +580,28 @@ pub struct TemplateInfo {
     pub description: String,
     /// Required for these workflows (empty: optional).
     pub mandatory: String,
+    /// The Quality Check profile (by name) a workbook made from it runs by default.
+    pub default_profile: String,
     /// Each publish of the same template counts up.
     pub version: u32,
     pub updated: i64,
     pub updated_by: String,
     pub size: u64,
+}
+
+/// A Quality Check profile in the office library: a named list of the rules `data.qualityCheck`
+/// takes, kept as given.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct QcProfile {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    pub rules: serde_json::Value,
+    /// Each publish of the same profile counts up.
+    pub version: u32,
+    pub updated: i64,
+    pub updated_by: String,
 }
 
 /// Something worth telling a person about: a workbook shared with them, their access changed,
@@ -980,6 +1015,10 @@ pub enum ServerMsg {
     },
     Templates {
         templates: Vec<TemplateInfo>,
+    },
+    /// The office's Quality Check profiles (after `ListQcProfiles`, and whenever one changes).
+    QcProfiles {
+        profiles: Vec<QcProfile>,
     },
     /// After `BooksForProject`.
     ProjectBooks {
