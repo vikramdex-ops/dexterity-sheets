@@ -489,8 +489,26 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
         f.write_all(bytes)?;
         f.sync_all()?;
     }
-    fs::rename(&tmp, path)?;
+    rename_patiently(&tmp, path)?;
     Ok(())
+}
+
+/// `fs::rename`, tried again for up to half a second while another program holds a file: on
+/// Windows a virus scanner or the search indexer opening a file just written makes replacing it
+/// fail with "access denied" or a sharing violation for a moment.
+fn rename_patiently(from: &Path, to: &Path) -> std::io::Result<()> {
+    let mut tries = 0;
+    loop {
+        match fs::rename(from, to) {
+            Err(e)
+                if tries < 20 && cfg!(windows) && (e.kind() == std::io::ErrorKind::PermissionDenied || matches!(e.raw_os_error(), Some(32 | 33))) =>
+            {
+                tries += 1;
+                std::thread::sleep(Duration::from_millis(25));
+            }
+            r => return r,
+        }
+    }
 }
 
 /// An installer the server may hand to office PCs: an `.msi` of the app, never the server's own
