@@ -2916,7 +2916,7 @@ dependencies = [
 
 [[package]]
 name = "gridcraft-collab"
-version = "0.19.1"
+version = "0.20.0"
 dependencies = [
  "chrono",
  "flate2",
@@ -3060,7 +3060,7 @@ dependencies = [
 
 [[package]]
 name = "gridcraft-server"
-version = "0.19.1"
+version = "0.20.0"
 dependencies = [
  "chrono",
  "gridcraft-collab",
@@ -3074,7 +3074,7 @@ dependencies = [
 
 [[package]]
 name = "gridcraft-server-manager"
-version = "0.19.1"
+version = "0.20.0"
 dependencies = [
  "chrono",
  "eframe",
