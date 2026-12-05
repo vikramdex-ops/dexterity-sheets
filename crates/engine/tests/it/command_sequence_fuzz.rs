@@ -73,6 +73,7 @@ const EXCLUDED: &[(&str, &str)] = &[
     ("formulas.removeDependentArrows", DEX),
     ("view.focusCell", DEX),
     ("review.showChanges", DEX),
+    ("review.whatMoved", DEX),
     ("automate.rules", DEX),
     ("file.newFromTemplate", DEX),
     ("file.saveAsTemplate", DEX),

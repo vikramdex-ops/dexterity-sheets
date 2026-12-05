@@ -4,7 +4,7 @@ use super::*;
 
 /// An edit as the server receives it from an older app or an offline queue: written straight
 /// into the patch, so the app's own local check never sees it.
-fn raw_patch(sheet: &str, cells: &[(&str, &str)]) -> WbPatch {
+pub(super) fn raw_patch(sheet: &str, cells: &[(&str, &str)]) -> WbPatch {
     use crate::patch::{CellChange, SheetPatch};
     let cells = cells
         .iter()
@@ -22,7 +22,7 @@ fn send_raw(c: &Client, r: &Replica, cseq: u64, patch: WbPatch) {
 }
 
 /// The next answer to an edit: ordered (`Patched`) or turned down (`Refused`).
-fn answer(c: &Client) -> ServerMsg {
+pub(super) fn answer(c: &Client) -> ServerMsg {
     match recv(c, |e| matches!(e, crate::client::Event::Message(ServerMsg::Refused { .. } | ServerMsg::Patched { .. }))) {
         crate::client::Event::Message(m) => m,
         _ => unreachable!(),
