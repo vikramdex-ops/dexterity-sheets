@@ -265,6 +265,12 @@ fn rows_of(wb: &Workbook, sheet: &str) -> Option<Rows> {
     Some(Rows { column: kc.column, header_row: kc.header_row, at })
 }
 
+/// The row (0-based, as the model counts) of the item whose Key value is `key` on `sheet` now.
+/// `None`: the sheet has no Key column or no such item. Used by the My trackers summary.
+pub fn row_of(wb: &Workbook, sheet: &str, key: &str) -> Option<u32> {
+    rows_of(wb, sheet)?.at.get(&norm(key)).copied()
+}
+
 /// The name `sheet` has after the edit (`None`: the edit removed it).
 fn sheet_after(patch: &WbPatch, new: &Workbook, sheet: &str) -> Option<String> {
     let name = match &patch.structure {

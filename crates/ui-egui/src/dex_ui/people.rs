@@ -78,6 +78,7 @@ pub fn on_connected(app: &mut SheetApp) {
     app.collab.send(ClientMsg::ListAssigned);
     app.collab.send(ClientMsg::GetDigest);
     crate::dex_ui::watch::on_connected(app);
+    crate::dex_ui::mytrackers::on_connected(app);
 }
 
 /// Percent-encodes a query value (everything but letters, digits and `-._~`).

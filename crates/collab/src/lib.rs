@@ -33,6 +33,7 @@ pub mod discovery;
 pub mod identity;
 pub mod mention;
 pub mod moved;
+pub mod mytrackers;
 pub mod patch;
 pub mod proto;
 pub mod server;

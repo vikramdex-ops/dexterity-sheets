@@ -32,6 +32,7 @@ pub mod highlight;
 pub mod issued;
 pub mod mention;
 pub mod moved;
+pub mod mytrackers;
 pub mod people;
 pub mod project;
 pub mod qc;

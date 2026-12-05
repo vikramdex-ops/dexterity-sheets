@@ -36,7 +36,7 @@ use crate::proto::{
 };
 use crate::proto::{Assignment, PersonInfo};
 use crate::tasks::{self, MentionRecord};
-use crate::{Error, Result, auth, connect, digest, identity, mention, moved, now_ms, tracker, watch};
+use crate::{Error, Result, auth, connect, digest, identity, mention, moved, mytrackers, now_ms, tracker, watch};
 
 /// This PC's network name, as links to its workbooks name it.
 fn host_name() -> String {
@@ -176,6 +176,10 @@ pub struct State {
     outbox: connect::Outbox,
     /// Items people watch (`watches/<person>.json`), indexed by workbook (`watch.rs`).
     watches: watch::Store,
+    /// When each person last opened each workbook (`opens/<person>.json`, `mytrackers.rs`).
+    opens: mytrackers::Opens,
+    /// My trackers summaries built in the last minute, by person.
+    my_cache: HashMap<String, (i64, proto::MyTrackers)>,
 }
 
 pub struct Server {
@@ -543,8 +547,11 @@ impl Server {
         fs::create_dir_all(dir.join("updates"))?;
         let outbox = connect::Outbox::load(&dir);
         let watches = watch::Store::load(&dir);
+        let opens = mytrackers::Opens::load(&dir);
         let mut state = State {
             watches,
+            opens,
+            my_cache: HashMap::new(),
             address: format!("{}:{}", host_name(), proto::DEFAULT_PORT),
             outbox,
             dir,
@@ -2158,6 +2165,10 @@ impl State {
                 let items = self.watches_of(&user, role);
                 self.reply(conn, &ServerMsg::Watches { items });
             }
+            ClientMsg::MyTrackers { refresh } => {
+                let summary = self.my_trackers(&user, role, refresh);
+                self.reply(conn, &ServerMsg::MyTrackers { summary });
+            }
         }
         Ok(())
     }
@@ -2222,6 +2233,114 @@ impl State {
                 }
             })
             .collect()
+    }
+
+    /// The My trackers page for `user` (`mytrackers.rs`): built from what the server keeps, only
+    /// from workbooks the person may open, and reused for a minute unless `refresh` is set.
+    fn my_trackers(&mut self, user: &str, role: Role, refresh: bool) -> proto::MyTrackers {
+        let now = now_ms();
+        if !refresh
+            && let Some((at, s)) = self.my_cache.get(user)
+            && now - *at < mytrackers::CACHE_MS
+        {
+            return s.clone();
+        }
+        let today = chrono::Local::now().format("%Y-%m-%d").to_string();
+        let limit = mytrackers::due_limit(&today);
+        let mut out = proto::MyTrackers { at: now, ..proto::MyTrackers::default() };
+        let may_open: HashSet<String> = self.metas.values().filter(|m| permission(m, user, role, now).is_some()).map(|m| m.id.clone()).collect();
+        let name_of = |st: &State, id: &str| st.metas.get(id).map(|m| m.name.clone()).unwrap_or_default();
+
+        // (a) My open assignments due within a week, or overdue: Assigned to Me, narrowed.
+        out.assigned = self
+            .assigned_to(user, role)
+            .into_iter()
+            .filter(|a| a.status != "done" && !a.due.is_empty() && a.due <= limit)
+            .map(|a| proto::TrackerLine {
+                overdue: a.due < today,
+                book: a.book,
+                book_name: a.book_name,
+                sheet: a.sheet,
+                cell: a.cell,
+                title: a.title,
+                due: a.due,
+                ..proto::TrackerLine::default()
+            })
+            .collect();
+        out.assigned_more = mytrackers::cap(&mut out.assigned);
+
+        // (b) Watched items others changed since the person last opened the workbook. The server
+        // keeps no history of its watch notices, so this reads the edit history at the item's row.
+        let mut history: HashMap<String, Vec<proto::Change>> = HashMap::new();
+        for w in self.watches.of(user) {
+            if !may_open.contains(&w.book) || self.load_book(&w.book).is_err() {
+                continue;
+            }
+            let Some(row) = self.books.get(&w.book).and_then(|b| watch::row_of(&b.wb, &w.sheet, &w.key)) else { continue };
+            let opened = self.opens.last(user, &w.book).unwrap_or(0);
+            let dir = self.book_dir(&w.book);
+            let changes = history.entry(w.book.clone()).or_insert_with(|| mytrackers::changes_by_others(&dir, user, opened));
+            let mine: Vec<&proto::Change> = changes
+                .iter()
+                .filter(|c| c.time > w.since && c.sheet == w.sheet && gridcraft_engine::core::CellRef::parse(&c.cell).is_some_and(|r| r.row == row))
+                .collect();
+            let Some(last) = mine.last() else { continue };
+            out.watched.push(proto::TrackerLine {
+                book: w.book.clone(),
+                book_name: name_of(self, &w.book),
+                sheet: w.sheet.clone(),
+                cell: last.cell.clone(),
+                title: w.key.clone(),
+                detail: last.display.clone(),
+                count: mine.len() as u32,
+                time: last.time,
+                ..proto::TrackerLine::default()
+            });
+        }
+        out.watched.sort_by(|a, b| b.time.cmp(&a.time).then_with(|| a.title.cmp(&b.title)));
+        out.watched_more = mytrackers::cap(&mut out.watched);
+
+        // (c) The last Quality Check of workbooks the person created.
+        for m in self.metas.values().filter(|m| m.created_by == user && may_open.contains(&m.id)) {
+            if let Some((at, profile, findings)) = mytrackers::last_qc(&self.book_dir(&m.id)) {
+                out.qc.push(proto::TrackerLine {
+                    book: m.id.clone(),
+                    book_name: m.name.clone(),
+                    title: profile,
+                    count: findings.min(u64::from(u32::MAX)) as u32,
+                    time: at,
+                    ..proto::TrackerLine::default()
+                });
+            }
+        }
+        out.qc.sort_by(|a, b| b.time.cmp(&a.time).then_with(|| a.book_name.cmp(&b.book_name)));
+        out.qc_more = mytrackers::cap(&mut out.qc);
+
+        // (d) Workbooks the person has opened that others changed since.
+        for (book, last_open) in self.opens.books_of(user) {
+            if !may_open.contains(&book) {
+                continue;
+            }
+            // The same read card (b) made for this workbook (it also counts from the last open).
+            let changes = history.remove(&book).unwrap_or_else(|| mytrackers::changes_by_others(&self.book_dir(&book), user, last_open));
+            let Some(last) = changes.last() else { continue };
+            out.changes.push(proto::TrackerLine {
+                book: book.clone(),
+                book_name: name_of(self, &book),
+                sheet: last.sheet.clone(),
+                cell: last.cell.clone(),
+                title: name_of(self, &book),
+                detail: last.display.clone(),
+                count: changes.len() as u32,
+                time: last.time,
+                ..proto::TrackerLine::default()
+            });
+        }
+        out.changes.sort_by(|a, b| b.time.cmp(&a.time).then_with(|| a.book_name.cmp(&b.book_name)));
+        out.changes_more = mytrackers::cap(&mut out.changes);
+
+        self.my_cache.insert(user.to_string(), (now, out.clone()));
+        out
     }
 
     /// Tells each watcher what the edit did to their item, if they may still open the workbook.
@@ -2444,6 +2563,11 @@ impl State {
         if let Some(b) = self.books.get_mut(&book) {
             b.touched = now_ms();
         }
+        // "Changes since you last opened" (My trackers) counts from here.
+        if let Err(e) = self.opens.record(&user, &book, now_ms()) {
+            log::warn!("{book}: opens of {user}: {e}");
+        }
+        self.my_cache.remove(&user);
         if let Some(c) = self.conns.get_mut(&conn)
             && !c.open.contains(&book)
         {

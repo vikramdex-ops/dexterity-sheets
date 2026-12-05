@@ -14,6 +14,7 @@ use crate::sync::{self, SharedDoc};
 
 mod dexone;
 mod moved;
+mod mytrackers;
 mod project;
 mod qcprofiles;
 mod tracker;

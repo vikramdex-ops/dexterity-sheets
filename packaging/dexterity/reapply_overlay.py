@@ -287,6 +287,13 @@ insert(
 )
 insert(
     f"{UI}/backstage.rs",
+    "dex_ui::mytrackers::home_section(",
+    '    section(ui, lang, "Recent");\n    recent_list(app, ui, bs, out, 8);\n',
+    "    crate::dex_ui::mytrackers::home_section(app, ui, &mut out.page, &mut out.close);\n",
+    after=False,
+)
+insert(
+    f"{UI}/backstage.rs",
     "dex_ui::templates::new_page(",
     "    new_tiles(app, ui, out);\n",
     "    crate::dex_ui::templates::new_page(app, ui, &mut out.close);\n",

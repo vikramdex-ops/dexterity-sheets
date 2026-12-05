@@ -168,6 +168,25 @@ on its own, as their Windows account: nobody creates an account or types a passw
   item and Unwatch. Commands: `watch.add {sheet?, key?}` (the active row by default),
   `watch.remove`, `watch.list`. The notices are kind "Watched items" in the Notification
   settings and follow the hourly summary and mute.
+- **My trackers.** File › Home shows **My trackers** above Recent: four cards the server builds
+  for the signed-in person on request (`ClientMsg::MyTrackers` → `ServerMsg::MyTrackers`,
+  `mytrackers.rs`), cached per person for a minute and cleared for that person when they open a
+  workbook. (a) Their open assignments due within seven days or overdue, the Assigned to Me list
+  narrowed. (b) Watched items other people changed since the person last opened the workbook: the
+  server keeps no history of its watch notices, so this is read from the workbook's edit history
+  (`audit.jsonl`) at the item's row found by its Key value now (a row moved by a sort since the
+  edit may not match). (c) The last Quality Check (`qc-last.json`) of workbooks they created.
+  (d) Workbooks they have opened with the number of edits by others since: `opens/<user>.json`
+  holds when each was last opened, and the count is the history lines by other people after that
+  time, without ones a guarded column refused: it equals Edit History by others for the same
+  period. Only workbooks the person may open appear. Every line carries the workbook, sheet and
+  cell, so it opens there; a card holds 50 lines and says "+N more" (Assigned to Me, Watched
+  items). Signed out, the page says so and links to File › Shared; a person with nothing to show
+  gets one line instead of four empty cards. **Open My trackers at start-up** (off by default, kept
+  in `%APPDATA%\Dexterity Sheets\updates.json` with the other Dexterity settings). Command:
+  `home.myTrackers {show?, refresh?}` returns `{signedIn, summary}`. Out of scope: the management
+  view (Dexterity One). Budget: `my_trackers_40_ms` in `perf-budget.json`, checked by the
+  in-process test `forty_summaries_stay_inside_the_budget`.
 - **Connect quick panel.** The **Connect** button at the left of the status bar (with the number
   of open assignments) shows your recent mentions and assignments with Go to cell, opens People
   and Assigned to Me, and has **Discuss in Connect**: it opens Dexterity Connect's share dialog
