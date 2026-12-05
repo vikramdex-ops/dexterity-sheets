@@ -15,8 +15,16 @@ use super::{
 use crate::outline;
 
 mod compare;
+pub mod dexone;
 mod diagnostics;
+pub mod docprops;
+pub mod issued;
+pub mod keyed;
+pub mod project;
+pub mod provenance;
+pub mod qcprofile;
 mod quality;
+pub mod tracker;
 
 /// Excel draws at most this many validation circles at a time.
 pub const MAX_CIRCLES: usize = 255;
@@ -43,6 +51,9 @@ pub struct DexState {
     /// How many times each command ran (ids only, never parameters), for the office server's
     /// feature-adoption report; the desktop app takes and resets it about once an hour.
     pub usage: std::collections::BTreeMap<String, u64>,
+    /// Edits a guarded tracker column refused or corrected locally, newest last: the front end
+    /// takes them to show the author why (`tracker::after_command`).
+    pub tracker_notes: Vec<tracker::Refusal>,
 }
 
 /// What Highlight Row/Column tints.
@@ -115,6 +126,7 @@ pub fn after_command(s: &mut Session, id: &str, params: &Json, result: &Result<J
         }
         return;
     }
+    tracker::after_command(s, id, before);
     let changed = before.is_some_and(|(uid, rev)| s.active().is_some_and(|d| d.uid == uid && d.revision != rev));
     if changed && repeatable(id) {
         let kept = match params {
@@ -201,7 +213,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Save as Template",
             ["File", "Save As"],
             None,
-            "{name?, office?: bool (administrators: the office library), category?, description?, mandatory?} — the open workbook as a template (the desktop app)",
+            "{name?, office?: bool (administrators: the office library), category?, description?, mandatory? (kinds of tracker it is required for, the first is the kind of tracker a workbook made from it records), defaultProfile? (the Quality Check profile such workbooks run by default)} — the open workbook as a template (the desktop app)",
             has_doc,
             |_, _| Err(bad("file.saveAsTemplate", "templates are kept by the desktop app and the office server"))
         ),
@@ -243,10 +255,26 @@ pub fn specs() -> Vec<CommandSpec> {
             |_, _| Err(bad("help.updateChannel", "the update channel is the desktop app's setting"))
         ),
         cmd!(noundo "review.showChanges", "Show Changes", ["Review", "Changes"], None, "{} — opens the shared workbook's edit history in the app window (Review ▸ Edit History)", has_doc, show_changes),
+        cmd!(
+            noundo "review.whatMoved",
+            "What Moved",
+            ["Review", "Changes"],
+            None,
+            "{from?, to?, export?: bool} → the status changes (counts, rows, who, when) of the shared workbook's guarded Status columns in the period (default: since Monday) and the rows newly overdue; `from`/`to`: ms since 1970 or YYYY-MM-DD; `export`: write the rows to a new sheet. The office server works it out (the app window runs it)",
+            has_doc,
+            what_moved
+        ),
     ];
     v.extend(compare::specs());
     v.extend(diagnostics::specs());
+    v.extend(issued::specs());
+    v.extend(keyed::specs());
     v.extend(quality::specs());
+    v.extend(tracker::specs());
+    v.extend(project::specs());
+    v.extend(provenance::specs());
+    v.extend(qcprofile::specs());
+    v.extend(dexone::specs());
     v
 }
 
@@ -318,6 +346,14 @@ fn focus_cell(s: &mut Session, p: &Json) -> Result<Json> {
 /// the app opens it and runs this so the step is journaled. Headless callers get where it is.
 fn show_changes(_: &mut Session, _: &Json) -> Result<Json> {
     Ok(json!({"pane": "history", "note": "Show Changes lists who changed which cell in a shared workbook, in the app window's Edit History pane"}))
+}
+
+/// The answer comes from the office server (`Server::status_transitions`); the app window asks it
+/// and runs this so the step is journaled. Headless callers get where it is.
+fn what_moved(_: &mut Session, _: &Json) -> Result<Json> {
+    Ok(
+        json!({"pane": "whatMoved", "note": "What Moved counts a shared workbook's status changes from the office server's history; it needs the desktop app signed in to the office server and a shared workbook"}),
+    )
 }
 
 /// The detail spans of the sheet's summary formulas, as `(first, last)` lines. A summary formula

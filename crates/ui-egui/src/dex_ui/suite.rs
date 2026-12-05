@@ -56,12 +56,14 @@ pub struct Installed {
     pub workspace: Option<PathBuf>,
 }
 
-/// A project in Project Opener's workspace: (id, name, job number).
+/// A project in Project Opener's workspace: (id, name, job number, the files and folders it opens).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Project {
     pub id: String,
     pub name: String,
     pub job_number: String,
+    /// The paths of the project's items (files and folders), as Project Opener keeps them.
+    pub paths: Vec<String>,
 }
 
 /// The in-app notes pane, used when Slate is not installed.
@@ -313,7 +315,16 @@ pub fn read_projects(bytes: &[u8]) -> Vec<Project> {
         .map(|a| {
             a.iter()
                 .filter(|p| p.is_object())
-                .map(|p| Project { id: s(p, "id"), name: s(p, "name"), job_number: s(p, "job_number") })
+                .map(|p| Project {
+                    id: s(p, "id"),
+                    name: s(p, "name"),
+                    job_number: s(p, "job_number"),
+                    paths: p
+                        .get("items")
+                        .and_then(Json::as_array)
+                        .map(|a| a.iter().filter_map(|i| i.get("path").and_then(Json::as_str)).map(str::to_string).take(2000).collect())
+                        .unwrap_or_default(),
+                })
                 .filter(|p| !p.id.is_empty() && !p.name.is_empty())
                 .collect()
         })
@@ -321,7 +332,7 @@ pub fn read_projects(bytes: &[u8]) -> Vec<Project> {
 }
 
 /// The projects, re-read when the workspace file changed (looked at every few seconds at most).
-fn projects(app: &mut SheetApp) -> Vec<Project> {
+pub(crate) fn projects(app: &mut SheetApp) -> Vec<Project> {
     let i = installed(app);
     let s = &mut app.collab.suite;
     let Some(ws) = i.workspace.filter(|_| i.project_opener) else { return Vec::new() };
@@ -343,7 +354,7 @@ fn projects(app: &mut SheetApp) -> Vec<Project> {
 
 /// Hands a suite link to Windows, which starts the app that registered its scheme. Refuses
 /// every other address. Outside the desktop app the address is only recorded.
-fn launch(app: &mut SheetApp, url: &str) -> Result<Json, String> {
+pub(crate) fn launch(app: &mut SheetApp, url: &str) -> Result<Json, String> {
     if suite_scheme(url).is_none() {
         return Err("Only links to the Dexterity office apps are opened here.".into());
     }
@@ -774,6 +785,12 @@ pub fn share_menu(app: &mut SheetApp, ui: &mut Ui) {
 
 /// The cell menu's office items, after upstream's. Returns true when one was chosen.
 pub fn cell_menu(app: &mut SheetApp, ui: &mut Ui) -> bool {
+    // Watch this item (`dex_ui::watch`) shares the one hook the grid's menu has for our items.
+    let watched = super::watch::cell_menu(app, ui);
+    suite_cell_menu(app, ui) | watched
+}
+
+fn suite_cell_menu(app: &mut SheetApp, ui: &mut Ui) -> bool {
     let Some(pl) = place(app) else { return false };
     let i = installed(app);
     let text = cell_text(app);
@@ -874,6 +891,8 @@ pub fn notes_button(app: &mut SheetApp, ui: &mut Ui, t: &crate::theme::Tokens) {
     if r.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(hover).clicked() {
         run(app, "suite.notes", json!({}));
     }
+    crate::dex_ui::project::status(app, ui, t);
+    crate::dex_ui::dexone::status(app, ui, t);
     ui.add_space(10.0);
 }
 

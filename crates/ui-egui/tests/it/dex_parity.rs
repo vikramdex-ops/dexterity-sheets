@@ -451,3 +451,49 @@ mod highlight {
         assert!(painted(&h).is_empty());
     }
 }
+
+/// Review > What Moved: an unshared workbook is told it needs sharing (like Edit History), and
+/// Export writes the report's rows into a new sheet, the same rows the window lists.
+#[test]
+fn what_moved_needs_a_shared_workbook_and_exports_its_rows_to_a_new_sheet() {
+    use gridcraft_collab::moved::compute;
+    use gridcraft_collab::proto::Change;
+
+    let mut h = harness(book());
+    let e = h.state_mut().run("review.whatMoved", json!({})).unwrap_err();
+    assert!(e.contains("shared workbook"), "{e}");
+    h.run_steps(2);
+
+    // A guarded Status column and changes in it, as the server's audit file would have them.
+    let mut s = Session::new();
+    s.new_workbook();
+    s.execute("range.setValues", json!({"range": "A1", "values": [["Doc", "Status"], ["D-1", "Open"], ["D-2", "Open"]]})).unwrap();
+    s.execute("tracker.setColumn", json!({"column": "B", "type": "status", "values": ["Open", "IFC"]})).unwrap();
+    let wb = s.doc().unwrap().wb.clone();
+    let line = |seq: u64, cell: &str, old: &str, new: &str| Change {
+        seq,
+        time: 1_000 + seq as i64,
+        user: "usera".into(),
+        display: "User A".into(),
+        sheet: "Sheet1".into(),
+        cell: cell.into(),
+        old: old.into(),
+        new: new.into(),
+        refused: None,
+        guard: None,
+    };
+    let audit = vec![line(1, "B2", "Open", "IFC"), line(2, "B2", "IFC", "Open"), line(3, "B3", "Open", "IFC")];
+    let m = compute(&wb, audit.into_iter(), 0, 10_000, 5_000);
+    let rows = m.table().len() - 1;
+    assert_eq!(rows, 3, "the undone change is two rows, plus the other one");
+
+    let n = gridcraft_ui_egui::dex_ui::moved::export_rows(h.state_mut(), &m).unwrap();
+    assert_eq!(n, rows);
+    let d = h.state().session.active().unwrap();
+    let sheet = d.wb.active().unwrap();
+    assert_eq!(sheet.name, "What Moved", "the rows went to a new sheet");
+    let text = |a1: &str| sheet.cells.get(CellRef::parse(a1).unwrap()).map(|c| c.value.display()).unwrap_or_default();
+    assert_eq!((text("A1"), text("C2")), ("Sheet".into(), "Status change".into()));
+    let to: Vec<String> = (2..=4).map(|r| text(&format!("G{r}"))).collect();
+    assert!(to.contains(&"IFC".to_string()) && to.contains(&"Open".to_string()), "{to:?}");
+}

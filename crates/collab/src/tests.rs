@@ -12,6 +12,15 @@ use crate::patch::{self, CellData, DiffCache, WbPatch};
 use crate::proto::{BookInfo, ClientMsg, ServerMsg};
 use crate::sync::{self, SharedDoc};
 
+mod dexone;
+mod moved;
+mod mytrackers;
+mod project;
+mod qcprofiles;
+mod tracker;
+mod trackers_api;
+mod watch;
+
 fn wb(s: &Session) -> Arc<Workbook> {
     s.active().expect("doc").wb.clone()
 }
@@ -91,6 +100,7 @@ fn book() -> BookInfo {
         source: None,
         access: Default::default(),
         permission: String::new(),
+        project: String::new(),
     }
 }
 
@@ -504,6 +514,80 @@ fn save_keeps_a_version_for_a_domain_account() {
         crate::client::Event::Message(ServerMsg::Version { xlsx, .. }) => assert!(!xlsx.is_empty()),
         other => panic!("version did not open: {other:?}"),
     }
+}
+
+/// Mark as issued: the server keeps the workbook as a version flagged with who marked it and when,
+/// everyone who can open the workbook sees the flag, a view-only account cannot set it, and a
+/// label is required. An older app (which does not know the field) reads the same record.
+#[test]
+fn marking_a_version_as_issued_records_who_and_when_for_everyone() {
+    let lab = Lab::new("issued");
+    crate::server::set_profile(&lab.dir, r"office\lead", "Lead", crate::proto::Role::Editor).expect("lead");
+    crate::server::set_profile(&lab.dir, r"office\viewer", "Viewer", crate::proto::Role::Viewer).expect("viewer");
+    let a = lab.connect(r"office\lead");
+    share(&a, "Line list", &rich_workbook());
+    let r = Replica::opened(&a);
+    let book = r.sd.book.id.clone();
+    let before = crate::now_ms();
+    let label = "Rev B · IFC · 4 Dec";
+    a.send(ClientMsg::MarkIssued { book: book.clone(), label: label.into() });
+    let versions = match recv(&a, |e| matches!(e, crate::client::Event::Message(ServerMsg::Versions { .. } | ServerMsg::Error { .. }))) {
+        crate::client::Event::Message(ServerMsg::Versions { versions, .. }) => versions,
+        other => panic!("Mark as issued failed: {other:?}"),
+    };
+    let v = versions.iter().find(|v| v.issued.is_some()).expect("the issued version");
+    assert_eq!(v.label, label, "the label keeps its punctuation");
+    let who = v.issued.as_ref().expect("issued");
+    assert_eq!(who.by, r"office\lead");
+    assert_eq!(who.display, "Lead");
+    assert!(who.time >= before, "the time is when it was marked");
+
+    // A second person sees the same record, and can open that version as the baseline.
+    let b = lab.connect(r"office\viewer");
+    b.send(ClientMsg::Versions { book: book.clone() });
+    let seen = match recv(&b, |e| matches!(e, crate::client::Event::Message(ServerMsg::Versions { .. } | ServerMsg::Error { .. }))) {
+        crate::client::Event::Message(ServerMsg::Versions { versions, .. }) => versions,
+        other => panic!("the second client could not list versions: {other:?}"),
+    };
+    let theirs = seen.iter().find(|x| x.id == v.id).expect("the same version");
+    assert_eq!(theirs.issued, v.issued, "who and when are the server's, not the viewer's");
+    b.send(ClientMsg::GetVersion { book: book.clone(), version: v.id.clone() });
+    assert!(matches!(
+        recv(&b, |e| matches!(e, crate::client::Event::Message(ServerMsg::Version { .. } | ServerMsg::Error { .. }))),
+        crate::client::Event::Message(ServerMsg::Version { .. })
+    ));
+
+    // A view-only account cannot issue, and an empty label is refused.
+    b.send(ClientMsg::MarkIssued { book: book.clone(), label: "Rev C".into() });
+    assert!(matches!(
+        recv(&b, |e| matches!(e, crate::client::Event::Message(ServerMsg::Versions { .. } | ServerMsg::Error { .. }))),
+        crate::client::Event::Message(ServerMsg::Error { .. })
+    ));
+    a.send(ClientMsg::MarkIssued { book: book.clone(), label: "  ".into() });
+    assert!(matches!(
+        recv(&a, |e| matches!(e, crate::client::Event::Message(ServerMsg::Versions { .. } | ServerMsg::Error { .. }))),
+        crate::client::Event::Message(ServerMsg::Error { .. })
+    ));
+}
+
+/// An older app or server has no `issued` field: its records still read, and what is written for
+/// a version nobody issued is what it always was.
+#[test]
+fn the_issued_field_is_optional_in_both_directions() {
+    use crate::proto::VersionInfo;
+    let old = r#"{"id":"1-2-a","seq":2,"time":5,"user":"a","label":"automatic","size":9}"#;
+    let v: VersionInfo = serde_json::from_str(old).expect("a record from before issued versions");
+    assert!(v.issued.is_none());
+    assert!(!serde_json::to_string(&v).expect("json").contains("issued"), "an ordinary version is written as before");
+    // What an older app reads: the same record with an extra field it ignores.
+    #[derive(serde::Deserialize)]
+    struct Legacy {
+        id: String,
+        label: String,
+    }
+    let issued = VersionInfo { issued: Some(crate::proto::Issued { by: "a".into(), display: "A".into(), time: 7 }), ..v };
+    let l: Legacy = serde_json::from_str(&serde_json::to_string(&issued).expect("json")).expect("an older app reads it");
+    assert_eq!((l.id.as_str(), l.label.as_str()), ("1-2-a", "automatic"));
 }
 
 /// Tests A and B: a populated workbook, shared, is on the server's disk with its content and
@@ -1036,6 +1120,7 @@ fn only_administrators_publish_templates_and_users_hear_of_new_versions() {
             category: "Registers".into(),
             description: "Doc no, revision, status, responsible".into(),
             mandatory: "Client submissions".into(),
+            default_profile: String::new(),
             sha256: Some(crate::proto::sha256_hex(&bytes)),
             xlsx: crate::proto::b64(&bytes),
         });
@@ -1734,4 +1819,133 @@ fn the_read_api_parser_is_strict() {
     assert_eq!(parse_since("2026-11-12T15:30:00+05:30"), Some(1_794_477_600_000));
     assert_eq!(parse_since("2026-11-12").map(|t| t > 0), Some(true));
     assert_eq!(parse_since("soon"), None);
+}
+
+// ---------------------------------------------------------------------------------------------
+// The morning overdue digest.
+
+fn digest_time(day: u32, h: u32, m: u32) -> chrono::NaiveDateTime {
+    chrono::NaiveDate::from_ymd_opt(2031, 1, day).and_then(|d| d.and_hms_opt(h, m, 0)).expect("time")
+}
+
+fn digest_setting(c: &Client, enabled: bool, time: &str) -> (bool, String) {
+    c.send(ClientMsg::SetDigest { enabled, time: time.into() });
+    match recv(c, |e| matches!(e, crate::client::Event::Message(ServerMsg::Digest { .. }))) {
+        crate::client::Event::Message(ServerMsg::Digest { enabled, time }) => (enabled, time),
+        _ => unreachable!(),
+    }
+}
+
+/// One digest a morning for the person who turned it on, grouped by assignee with the right
+/// counts, from the workbooks they created or assigned from; none when nothing is overdue, none
+/// before their time, none twice (not even after a restart), none for someone with nothing to do
+/// with the items, and none after they opt out.
+#[test]
+fn the_morning_digest_is_one_notice_a_day_grouped_by_assignee() {
+    let lab = Lab::new("digest");
+    crate::server::set_profile(&lab.dir, "userc", "User C", crate::proto::Role::Editor).expect("user");
+    let a = lab.connect("usera");
+    let b = lab.connect("userb");
+    let c = lab.connect("userc");
+    share(&a, "Mine", &rich_workbook());
+    let id = Replica::opened(&a).sd.book.id.clone();
+    // B's own workbook: A assigns from it, which counts for A's digest too.
+    share(&b, "Theirs", &rich_workbook());
+    let other = Replica::opened(&b).sd.book.id.clone();
+    let assign = |book: &str, who: &str, cell: &str, due: &str| ClientMsg::Assign {
+        book: book.into(),
+        sheet: "Sheet1".into(),
+        cell: cell.into(),
+        user: who.into(),
+        title: format!("Check {cell}"),
+        due: Some(due.into()),
+        status: None,
+    };
+
+    // The setting is the person's own, a time of day is required, and the default time is 09:30.
+    c.send(ClientMsg::GetDigest);
+    let got = match recv(&c, |e| matches!(e, crate::client::Event::Message(ServerMsg::Digest { .. }))) {
+        crate::client::Event::Message(ServerMsg::Digest { enabled, time }) => (enabled, time),
+        _ => unreachable!(),
+    };
+    assert_eq!(got, (false, "09:30".to_string()));
+    a.send(ClientMsg::SetDigest { enabled: true, time: "half past nine".into() });
+    assert!(error(&a).0.contains("HH:MM"));
+    assert_eq!(digest_setting(&a, true, "9:30"), (true, "09:30".to_string()));
+    digest_setting(&c, true, "09:30");
+
+    // Nothing overdue yet: no digest, not even an empty one.
+    assert_eq!(lab._server.run_digests_at(digest_time(10, 10, 0)), 0);
+
+    // Two people with something overdue (one of B's items in B's book), one not yet due, one done.
+    a.send(assign(&id, "userb", "B4", "2020-01-05"));
+    a.send(assign(&id, "userc", "B5", "2020-02-01"));
+    a.send(assign(&id, "userc", "B6", "2040-01-01"));
+    a.send(assign(&other, "userc", "B7", "2020-03-01"));
+    a.send(assign(&id, "userb", "B8", "2020-01-06"));
+    for _ in 0..5 {
+        recv(&a, |e| matches!(e, crate::client::Event::Message(ServerMsg::Ok { .. })));
+    }
+    b.send(ClientMsg::ListAssigned);
+    let done = assigned(&b).into_iter().find(|x| x.cell == "B8").expect("B8");
+    b.send(ClientMsg::SetAssignment { book: id.clone(), id: done.id, status: "done".into() });
+    recv(&b, |e| matches!(e, crate::client::Event::Message(ServerMsg::Assigned { .. })));
+
+    // Before their time: nothing. At it: one digest, for A only (C has nothing to do with these
+    // items: they neither created those workbooks nor assigned from them).
+    assert_eq!(lab._server.run_digests_at(digest_time(11, 9, 29)), 0);
+    assert_eq!(lab._server.run_digests_at(digest_time(11, 9, 30)), 1);
+    let n = notice_of(&a, "digest");
+    let counts: Vec<(String, usize)> = n.groups.iter().map(|g| (g.user.clone(), g.total)).collect();
+    assert_eq!(counts, vec![("userb".to_string(), 1), ("userc".to_string(), 2)], "{n:?}");
+    assert!(n.groups.iter().all(|g| g.items.len() == g.total), "every item is listed");
+    let g = &n.groups[1];
+    assert!(g.items.iter().any(|i| i.book == id && i.cell == "B5" && i.sheet == "Sheet1" && i.due == "2020-02-01"), "{g:?}");
+    assert!(g.items.iter().any(|i| i.book == other && i.cell == "B7"), "from the workbook A assigned from: {g:?}");
+    assert!(g.items.iter().all(|i| i.due.as_str() < "2031-01-11"), "only what is overdue");
+    assert!(n.text.contains("3 overdue") && n.text.contains("2 people"), "{}", n.text);
+
+    // Once a day: not again later that day, and not after the server restarts.
+    assert_eq!(lab._server.run_digests_at(digest_time(11, 12, 0)), 0);
+    let again = lab.restarted();
+    assert_eq!(again._server.run_digests_at(digest_time(11, 13, 0)), 0);
+
+    // Opting out stops it the next morning; opting back in starts the morning after.
+    assert_eq!(digest_setting(&a, false, "09:30"), (false, "09:30".to_string()));
+    assert_eq!(again._server.run_digests_at(digest_time(12, 9, 45)), 0);
+    digest_setting(&a, true, "09:30");
+    assert_eq!(again._server.run_digests_at(digest_time(13, 9, 45)), 1);
+}
+
+/// The "overdue items" step of an automation rule feeds the digest of the workbook's creator,
+/// listed apart because those rows are not assigned to anyone; Go to cell points at the row.
+#[test]
+fn the_digest_lists_what_automation_finds_overdue_in_a_workbook_the_person_created() {
+    let lab = Lab::new("digest-automation");
+    let a = lab.connect("usera");
+    let mut s = Session::new();
+    s.new_workbook();
+    s.execute(
+        "range.setValues",
+        json!({"range": "A1", "values": [["Task", "Due", "Status"], ["Pipe rack", 40000, "Open"], ["Valves", 90000, "Open"]]}),
+    )
+    .expect("values");
+    share(&a, "Tracker", &wb(&s));
+    let id = Replica::opened(&a).sd.book.id.clone();
+    let rule = crate::proto::Rule {
+        name: "Weekly check".into(),
+        enabled: true,
+        trigger: crate::proto::Trigger::Schedule { every: "weekly".into(), day: 0, time: "00:00".into() },
+        actions: vec![crate::proto::Action::Overdue { date_column: "B".into(), status_column: "C".into(), done: "Completed".into() }],
+        ..Default::default()
+    };
+    a.send(ClientMsg::SetRules { book: id.clone(), rules: vec![rule] });
+    recv(&a, |e| matches!(e, crate::client::Event::Message(ServerMsg::Rules { .. })));
+    digest_setting(&a, true, "09:30");
+    assert_eq!(lab._server.run_digests_at(digest_time(14, 9, 30)), 1);
+    let n = notice_of(&a, "digest");
+    assert_eq!(n.groups.len(), 1, "{n:?}");
+    let g = &n.groups[0];
+    assert!(g.user.is_empty() && g.total == 1, "{g:?}");
+    assert_eq!((g.items[0].book.as_str(), g.items[0].sheet.as_str(), g.items[0].cell.as_str()), (id.as_str(), "Sheet1", "B2"));
 }

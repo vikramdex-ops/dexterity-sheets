@@ -540,6 +540,7 @@ pub(super) fn header_menu(app: &mut SheetApp, ui: &mut egui::Ui, was_open: bool)
                     ("Hide", "home.hideColumns"),
                     ("Unhide", "home.unhideColumns"),
                     ("Sort A to Z", "data.sortAscending"),
+                    ("Tracker Column…", "tracker.setColumn"),
                     ("Group", "data.group"),
                 ]
             };

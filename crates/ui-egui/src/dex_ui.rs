@@ -26,15 +26,24 @@ pub(crate) fn desktop() -> bool {
 }
 
 pub mod automation;
+pub mod crosscheck;
+pub mod dexone;
 pub mod highlight;
+pub mod issued;
 pub mod mention;
+pub mod moved;
+pub mod mytrackers;
 pub mod people;
+pub mod project;
+pub mod qc;
 pub mod recovery;
 pub mod releases;
 pub mod share;
 pub mod suite;
 pub mod templates;
 pub mod tools;
+pub mod tracker;
+pub mod watch;
 use crate::icons::Icon;
 use crate::widgets::{small_button, small_split_button};
 
@@ -50,6 +59,7 @@ pub fn paint(p: &Painter, geo: &Geo, sh: &Sheet, app: &SheetApp, rows: (u32, u32
         return;
     }
     highlight::paint(p, geo, sh, app, rows, cols);
+    tracker::paint(p, geo, sh, app, rows, cols);
     if dex.circles.is_empty() {
         return;
     }
@@ -96,6 +106,8 @@ pub fn outline_buttons(app: &mut SheetApp, ui: &mut Ui) {
         if small_button(ui, Icon::Ungroup, "Clear Outline", "Clear Outline: remove every outline group on the sheet", false).clicked() {
             app.run_or_alert("data.clearOutline", json!({}));
         }
+        crosscheck::button(app, ui);
+        tracker::ribbon_button(app, ui);
     });
 }
 
@@ -109,7 +121,14 @@ pub fn run_command(app: &mut SheetApp, id: &str, p: &Json) -> Option<Result<Json
         "options.highlightActiveRow" => return Some(highlight::upstream_option(app, p)),
         _ if id.starts_with("suite.") => return suite::run_command(app, id, p),
         "automate.rules" => return Some(automation::run_command(app, p)),
+        "tracker.setColumn" => return tracker::run_command(app, id, p),
         "file.newFromTemplate" | "file.saveAsTemplate" => return templates::run_command(app, id, p),
+        "data.keyedCompare" => return crosscheck::run_command(app, p),
+        "versions.markIssued" | "versions.issued" | "review.changesSinceIssue" => return issued::run_command(app, id, p),
+        "review.whatMoved" => return moved::run_command(app, id, p),
+        "workbook.project" | "workbook.setProject" | "workbook.booksForProject" => return project::run_command(app, id, p),
+        "qc.profiles" | "qc.saveProfile" | "qc.deleteProfile" => return qc::run_command(app, id, p),
+        "data.fromDexterityOne" | "data.refreshDexterityOne" => return dexone::run_command(app, id, p),
         "review.compareFiles" | "data.qualityCheck" | "formulas.diagnostics" | "formulas.explainError" => return tools::run_command(app, id, p),
         "help.whatsNew" | "help.reportProblem" | "help.rollBack" | "help.updateChannel" => return releases::run_command(app, id, p),
         // The panes these open are UI state the ribbon buttons set; from the command search, a

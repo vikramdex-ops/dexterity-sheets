@@ -31,12 +31,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::patch::{self, CellData, WbPatch};
 use crate::proto::{
-    self, Access, BookInfo, Change, ClientMsg, Conflict, DeviceInfo, DeviceStatus, FileSource, LastEdit, Logged, Notice, Peer, ProfileInfo, Role,
-    Rule, ServerMsg, TemplateInfo, UpdateInfo, UserInfo, VersionInfo,
+    self, Access, BookInfo, Change, ClientMsg, Conflict, DeviceInfo, DeviceStatus, FileSource, Issued, LastEdit, Logged, Notice, Peer, ProfileInfo,
+    QcProfile, Role, Rule, ServerMsg, TemplateInfo, UpdateInfo, UserInfo, VersionInfo,
 };
 use crate::proto::{Assignment, PersonInfo};
 use crate::tasks::{self, MentionRecord};
-use crate::{Error, Result, auth, connect, identity, mention, now_ms};
+use crate::{Error, Result, auth, connect, digest, identity, mention, moved, mytrackers, now_ms, tracker, watch};
 
 /// This PC's network name, as links to its workbooks name it.
 fn host_name() -> String {
@@ -59,8 +59,14 @@ const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 /// Keeps notice ids apart when several are made in the same millisecond (one comment mentioning
 /// two people).
 static NOTICE_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+/// The last server-run Quality Check of a workbook, in its folder: `{at, profile, findings}`.
+const QC_FILE: &str = "qc-last.json";
+/// Most cells of one status column the read API counts.
+const STATUS_SCAN_MAX: usize = 200_000;
 /// Most changes a history query returns.
 const HISTORY_MAX: usize = 5000;
+/// How long a What Moved answer is kept.
+const MOVED_KEEP_MS: i64 = 10 * 60 * 1000;
 
 /// A person as the rest of the server sees them. Built from `profiles.json`; also the shape of an
 /// account in an older server's `users.json` (its password fields are ignored), which is how
@@ -104,6 +110,9 @@ struct BookMeta {
     /// shared before servers did this.
     #[serde(default)]
     announced: bool,
+    /// The project (job number) the workbook is tagged with; empty when none.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    project: String,
 }
 
 struct Book {
@@ -121,6 +130,8 @@ struct Book {
     last_version: i64,
     /// Last opened or edited.
     touched: i64,
+    /// What Moved answers by period (`from`, `to`), each kept ten minutes.
+    moved: HashMap<(i64, i64), (i64, Arc<moved::Moved>)>,
 }
 
 struct Conn {
@@ -163,6 +174,12 @@ pub struct State {
     address: String,
     /// Notices waiting to be posted to Dexterity Connect.
     outbox: connect::Outbox,
+    /// Items people watch (`watches/<person>.json`), indexed by workbook (`watch.rs`).
+    watches: watch::Store,
+    /// When each person last opened each workbook (`opens/<person>.json`, `mytrackers.rs`).
+    opens: mytrackers::Opens,
+    /// My trackers summaries built in the last minute, by person.
+    my_cache: HashMap<String, (i64, proto::MyTrackers)>,
 }
 
 pub struct Server {
@@ -529,7 +546,12 @@ impl Server {
         }
         fs::create_dir_all(dir.join("updates"))?;
         let outbox = connect::Outbox::load(&dir);
+        let watches = watch::Store::load(&dir);
+        let opens = mytrackers::Opens::load(&dir);
         let mut state = State {
+            watches,
+            opens,
+            my_cache: HashMap::new(),
             address: format!("{}:{}", host_name(), proto::DEFAULT_PORT),
             outbox,
             dir,
@@ -796,6 +818,7 @@ fn book_of(m: &ClientMsg) -> Option<String> {
         ClientMsg::OpenBook { book }
         | ClientMsg::CloseBook { book }
         | ClientMsg::RenameBook { book, .. }
+        | ClientMsg::SetProject { book, .. }
         | ClientMsg::GetRules { book }
         | ClientMsg::SetRules { book, .. }
         | ClientMsg::RunRule { book, .. }
@@ -806,13 +829,19 @@ fn book_of(m: &ClientMsg) -> Option<String> {
         | ClientMsg::History { book, .. }
         | ClientMsg::Versions { book }
         | ClientMsg::SaveVersion { book, .. }
+        | ClientMsg::MarkIssued { book, .. }
         | ClientMsg::GetVersion { book, .. }
         | ClientMsg::RestoreVersion { book, .. }
         | ClientMsg::Assign { book, .. }
+        | ClientMsg::Watch { book, .. }
+        | ClientMsg::Unwatch { book, .. }
         | ClientMsg::SetAssignment { book, .. } => Some(book.clone()),
         _ => None,
     }
 }
+
+/// The longest project (job number) text kept.
+const MAX_PROJECT: usize = 40;
 
 /// The longest typing-in-progress text relayed to others (characters).
 const MAX_DRAFT: usize = 2000;
@@ -1091,6 +1120,19 @@ impl State {
 
     fn books_for(&self, user: &str, role: Role) -> Vec<BookInfo> {
         self.metas.values().filter_map(|m| self.info_for(m, user, role)).collect()
+    }
+
+    /// The workbooks `user` may open that are tagged with `project` (job numbers compare ignoring
+    /// case and surrounding space), by name. An empty project lists none. This is what later
+    /// features ask ("books of project P12513").
+    pub fn books_for_project(&self, user: &str, role: Role, project: &str) -> Vec<BookInfo> {
+        let want = project.trim();
+        if want.is_empty() {
+            return Vec::new();
+        }
+        let mut v: Vec<BookInfo> = self.books_for(user, role).into_iter().filter(|b| b.project.trim().eq_ignore_ascii_case(want)).collect();
+        v.sort_by_key(|b| b.name.to_lowercase());
+        v
     }
 
     /// The workbook as `user` sees it in the list, or `None` when they may not open it.
@@ -1382,6 +1424,26 @@ impl State {
         }
     }
 
+    fn status_transitions(&mut self, book: &str, from: i64, to: i64) -> Result<Arc<moved::Moved>> {
+        self.load_book(book)?;
+        let now = now_ms();
+        let path = self.book_dir(book).join("audit.jsonl");
+        let b = self.books.get_mut(book).ok_or_else(|| Error::Denied("no such workbook".into()))?;
+        if let Some((at, m)) = b.moved.get(&(from, to))
+            && now - *at < MOVED_KEEP_MS
+        {
+            return Ok(m.clone());
+        }
+        b.moved.retain(|_, (at, _)| now - *at < MOVED_KEEP_MS);
+        let lines: Vec<Change> = match File::open(path) {
+            Ok(f) => BufReader::new(f).lines().map_while(std::result::Result::ok).filter_map(|l| serde_json::from_str::<Change>(&l).ok()).collect(),
+            Err(_) => Vec::new(),
+        };
+        let m = Arc::new(moved::compute(&b.wb, lines.into_iter(), from, to, now));
+        b.moved.insert((from, to), (now, m.clone()));
+        Ok(m)
+    }
+
     fn book_dir(&self, id: &str) -> PathBuf {
         self.dir.join("books").join(id)
     }
@@ -1408,6 +1470,7 @@ impl State {
             source: m.source.clone().map(Box::new),
             access: m.access.clone(),
             permission: String::new(),
+            project: m.project.clone(),
         }
     }
 
@@ -1488,7 +1551,20 @@ impl State {
         let now = now_ms();
         self.books.insert(
             id.to_string(),
-            Book { meta, wb, snapshot_seq, snapshot: Arc::new(bytes), tail, log, audit, last_edits, writes, last_version: now, touched: now },
+            Book {
+                meta,
+                wb,
+                snapshot_seq,
+                snapshot: Arc::new(bytes),
+                tail,
+                log,
+                audit,
+                last_edits,
+                writes,
+                last_version: now,
+                touched: now,
+                moved: HashMap::new(),
+            },
         );
         Ok(())
     }
@@ -1525,7 +1601,7 @@ impl State {
         let now = now_ms();
         let mut kept: HashSet<(bool, i64)> = HashSet::new();
         // Newest first: the newest of each day (or week) is the one kept.
-        for v in self.versions(id).into_iter().filter(|v| v.label == "automatic") {
+        for v in self.versions(id).into_iter().filter(|v| v.label == "automatic" && v.issued.is_none()) {
             let age = now - v.time;
             if age < 14 * DAY_MS {
                 continue;
@@ -1585,6 +1661,7 @@ impl State {
             access: Access::default(),
             seen: BTreeMap::new(),
             announced: true,
+            project: String::new(),
         };
         self.save_meta(&meta)?;
         self.metas.insert(id, meta.clone());
@@ -1626,13 +1703,24 @@ impl State {
     }
 
     fn save_version(&mut self, id: &str, user: &str, label: &str) -> Result<VersionInfo> {
+        self.save_version_as(id, user, label, None)
+    }
+
+    /// Keeps a version, flagged as issued when `issued` is given.
+    fn save_version_as(&mut self, id: &str, user: &str, label: &str, issued: Option<Issued>) -> Result<VersionInfo> {
         self.snapshot(id)?;
         let dir = self.book_dir(id).join("versions");
         fs::create_dir_all(&dir)?;
         let b = self.books.get_mut(id).ok_or_else(|| Error::Denied("no such workbook".into()))?;
         let time = now_ms();
         b.last_version = time;
-        let clean: String = label.chars().map(|c| if c.is_alphanumeric() || c == ' ' || c == '-' { c } else { '_' }).take(60).collect();
+        // An issue label is read by people and printed in client exports ("Rev B · IFC · 4 Dec"):
+        // it keeps its punctuation. Other labels keep the plainer clean-up they always had.
+        let clean: String = if issued.is_some() {
+            label.chars().filter(|c| !c.is_control()).take(80).collect()
+        } else {
+            label.chars().map(|c| if c.is_alphanumeric() || c == ' ' || c == '-' { c } else { '_' }).take(60).collect()
+        };
         // The id is a file name: a Windows account (`DOMAIN\user`)
         // would put a folder separator in it (os error 3 on every Save). Only the characters
         // `version_path` accepts.
@@ -1646,6 +1734,7 @@ impl State {
             user: user.to_string(),
             label: clean.trim().to_string(),
             size: b.snapshot.len() as u64,
+            issued,
         };
         write_atomic(&dir.join(format!("{vid}.json")), &serde_json::to_vec(&info)?)?;
         Ok(info)
@@ -1774,6 +1863,11 @@ impl State {
             ClientMsg::OpenBook { book } => return self.on_open_book(conn, Caller { user, role, display }, book),
             ClientMsg::CloseBook { book } => return self.on_close_book(conn, Caller { user, role, display }, book),
             ClientMsg::RenameBook { book, name } => return self.on_rename_book(Caller { user, role, display }, book, name),
+            ClientMsg::SetProject { book, project } => return self.on_set_project(Caller { user, role, display }, book, project),
+            ClientMsg::BooksForProject { project } => {
+                let books = self.books_for_project(&user, role, &project);
+                self.reply(conn, &ServerMsg::ProjectBooks { project, books });
+            }
             ClientMsg::DeleteBook { book, stopped } => return self.on_delete_book(Caller { user, role, display }, book, stopped),
             ClientMsg::Patch { book, cseq, patch, base } => {
                 if let Err(e) = self.take_patch(conn, &user, &display, role, &book, cseq, patch, base) {
@@ -1814,6 +1908,11 @@ impl State {
                 changes.truncate(limit.clamp(1, HISTORY_MAX));
                 self.reply(conn, &ServerMsg::History { book, changes });
             }
+            ClientMsg::WhatMoved { book, from, to } => {
+                self.require(&user, role, &book, false)?;
+                let moved = self.status_transitions(&book, from, to)?;
+                self.reply(conn, &ServerMsg::WhatMoved { book, moved: (*moved).clone() });
+            }
             ClientMsg::Versions { book } => {
                 self.require(&user, role, &book, false)?;
                 let versions = self.versions(&book);
@@ -1853,6 +1952,17 @@ impl State {
                 let summary = self.run_rule(&book, &rule, None)?;
                 self.reply(conn, &ServerMsg::Ok { what: summary });
             }
+            ClientMsg::GetDigest => {
+                let p = digest::load(&self.dir).remove(&user).unwrap_or_default();
+                self.reply(conn, &ServerMsg::Digest { enabled: p.enabled, time: digest::time_of(&p).format("%H:%M").to_string() });
+            }
+            ClientMsg::SetDigest { enabled, time } => {
+                let time = digest::clean_time(&time).ok_or_else(|| Error::Denied("Type the digest time as HH:MM, for example 09:30.".into()))?;
+                let mut prefs = digest::load(&self.dir);
+                digest::set(&mut prefs, &user, enabled, &time, chrono::Local::now().naive_local());
+                digest::save(&self.dir, &prefs)?;
+                self.reply(conn, &ServerMsg::Digest { enabled, time });
+            }
             ClientMsg::ListTemplates => {
                 let templates = list_templates(&self.dir);
                 self.reply(conn, &ServerMsg::Templates { templates });
@@ -1870,7 +1980,7 @@ impl State {
                 }
                 self.reply(conn, &ServerMsg::Template { info, sha256: proto::sha256_hex(&bytes), xlsx: proto::b64(&bytes) });
             }
-            ClientMsg::PublishTemplate { id, name, category, description, mandatory, xlsx, sha256 } => {
+            ClientMsg::PublishTemplate { id, name, category, description, mandatory, default_profile, xlsx, sha256 } => {
                 if role != Role::Admin {
                     return Err(Error::Denied(
                         "only an administrator publishes office templates: ask yours, or keep it as a personal template".into(),
@@ -1893,6 +2003,7 @@ impl State {
                     category: category.trim().to_string(),
                     description: description.trim().to_string(),
                     mandatory: mandatory.trim().to_string(),
+                    default_profile: default_profile.trim().to_string(),
                     version: existing.as_ref().map_or(1, |t| t.version.saturating_add(1)),
                     updated: now_ms(),
                     updated_by: display.clone(),
@@ -1938,12 +2049,79 @@ impl State {
                 let templates = list_templates(&self.dir);
                 self.reply(conn, &ServerMsg::Templates { templates });
             }
+            ClientMsg::ListQcProfiles => {
+                let profiles = list_qc_profiles(&self.dir);
+                self.reply(conn, &ServerMsg::QcProfiles { profiles });
+            }
+            ClientMsg::PublishQcProfile { id, name, description, rules } => {
+                if role != Role::Admin {
+                    return Err(Error::Denied("only an administrator publishes office Quality Check profiles: keep it as a personal profile".into()));
+                }
+                let name = name.trim().to_string();
+                if name.is_empty() || name.chars().count() > 80 || name.chars().any(char::is_control) {
+                    return Err(Error::Denied("give the profile a name of at most 80 characters".into()));
+                }
+                gridcraft_engine::cmd::dex::qcprofile::validate_rules(&rules).map_err(Error::Denied)?;
+                let dir = self.dir.join("qc-profiles");
+                fs::create_dir_all(&dir)?;
+                let all = list_qc_profiles(&self.dir);
+                // The same name is the same profile: it gets the next version instead of a twin.
+                let existing = all.iter().find(|p| id.as_ref().is_some_and(|i| &p.id == i) || p.name.eq_ignore_ascii_case(&name));
+                let id = existing.map_or_else(|| slug(&name, |id| dir.join(format!("{id}.json")).exists()), |p| p.id.clone());
+                let profile = QcProfile {
+                    id: id.clone(),
+                    name: name.clone(),
+                    description: description.trim().to_string(),
+                    rules,
+                    version: existing.map_or(1, |p| p.version.saturating_add(1)),
+                    updated: now_ms(),
+                    updated_by: display.clone(),
+                };
+                write_atomic(&dir.join(format!("{id}.json")), &serde_json::to_vec_pretty(&profile)?)?;
+                log::info!("{user} published Quality Check profile \"{name}\" version {}", profile.version);
+                let profiles = list_qc_profiles(&self.dir);
+                if let Some(frame) = encode(&ServerMsg::QcProfiles { profiles }) {
+                    for c in self.conns.values() {
+                        let _ = c.tx.send(frame.clone());
+                    }
+                }
+            }
+            ClientMsg::DeleteQcProfile { id } => {
+                if role != Role::Admin {
+                    return Err(Error::Denied("only an administrator removes office Quality Check profiles".into()));
+                }
+                let dir = self.dir.join("qc-profiles");
+                let trash = self.dir.join("trash").join("qc-profiles");
+                fs::create_dir_all(&trash)?;
+                let from = dir.join(format!("{id}.json"));
+                if from.exists() {
+                    fs::rename(&from, trash.join(format!("{id}-{}.json", now_ms())))?;
+                }
+                let profiles = list_qc_profiles(&self.dir);
+                self.reply(conn, &ServerMsg::QcProfiles { profiles });
+            }
             ClientMsg::SetAccess { book, access } => return self.on_set_access(conn, Caller { user, role, display }, book, access),
             ClientMsg::SaveVersion { book, label } => {
                 self.require(&user, role, &book, true)?;
                 self.load_book(&book)?;
                 let v = self.save_version(&book, &user, &label)?;
                 log::info!("{user} saved a version of {book} at edit {}", v.seq);
+                let versions = self.versions(&book);
+                self.reply(conn, &ServerMsg::Versions { book, versions });
+            }
+            ClientMsg::MarkIssued { book, label } => {
+                self.require(&user, role, &book, true)?;
+                if !role.can_edit() {
+                    return Err(Error::Denied("view-only accounts can't mark a version as issued".into()));
+                }
+                if label.trim().is_empty() {
+                    return Err(Error::Denied("give the issue a label, for example Rev B · IFC · 4 Dec".into()));
+                }
+                self.load_book(&book)?;
+                let who = Issued { by: user.clone(), display: display.clone(), time: now_ms() };
+                // The label is kept as typed (the file-name clean-up in `save_version_as` is for the id).
+                let v = self.save_version_as(&book, &user, &label, Some(who))?;
+                log::info!("{user} marked {book} as issued at edit {}: {}", v.seq, v.label);
                 let versions = self.versions(&book);
                 self.reply(conn, &ServerMsg::Versions { book, versions });
             }
@@ -1970,8 +2148,226 @@ impl State {
                 let items = self.assigned_to(&user, role);
                 self.reply(conn, &ServerMsg::Assigned { items });
             }
+            ClientMsg::Watch { book, sheet, key } => {
+                let what = self.on_watch(&user, role, &book, &sheet, &key)?;
+                let items = self.watches_of(&user, role);
+                self.reply(conn, &ServerMsg::Ok { what });
+                self.reply(conn, &ServerMsg::Watches { items });
+            }
+            ClientMsg::Unwatch { book, sheet, key } => {
+                if self.watches.remove(&user, &book, &sheet, &key)? {
+                    log::info!("{book}: {user} stopped watching {sheet}!{key}");
+                }
+                let items = self.watches_of(&user, role);
+                self.reply(conn, &ServerMsg::Watches { items });
+            }
+            ClientMsg::ListWatches => {
+                let items = self.watches_of(&user, role);
+                self.reply(conn, &ServerMsg::Watches { items });
+            }
+            ClientMsg::MyTrackers { refresh } => {
+                let summary = self.my_trackers(&user, role, refresh);
+                self.reply(conn, &ServerMsg::MyTrackers { summary });
+            }
         }
         Ok(())
+    }
+
+    /// Watches the item whose Key value is `key` on `sheet`; returns what to tell the person.
+    /// Anyone who may open the workbook may watch (a viewer too), and the key must be one the
+    /// sheet's Key column holds now.
+    fn on_watch(&mut self, user: &str, role: Role, book: &str, sheet: &str, key: &str) -> Result<String> {
+        self.require(user, role, book, false)?;
+        self.load_book(book)?;
+        let wb = &self.books.get(book).ok_or_else(|| Error::Denied("no such workbook".into()))?.wb;
+        let sheet = wb
+            .sheet_index(sheet.trim())
+            .and_then(|i| wb.sheet(i))
+            .map(|s| s.name.clone())
+            .ok_or_else(|| Error::Denied(format!("there is no sheet \"{}\"", sheet.trim())))?;
+        let Some(kc) = tracker::key_column(wb, &sheet) else {
+            return Err(Error::Denied(format!(
+                "\"{sheet}\" has no Key column: set one in Data \u{203a} Tracker Column first, so an item can be followed by its key"
+            )));
+        };
+        let wanted = watch::norm(key);
+        if wanted.is_empty() {
+            return Err(Error::Denied("name the item to watch: its Key value".into()));
+        }
+        let sh = wb.sheet(wb.sheet_index(&sheet).unwrap_or(0)).ok_or_else(|| Error::Denied("no such sheet".into()))?;
+        let last = sh.used_range().map_or(0, |r| r.end.row);
+        let spelled = (kc.header_row + 1..=last)
+            .filter_map(|r| sh.cell(CellRef::new(r, kc.column)))
+            .map(|c| c.value.display().trim().to_string())
+            .find(|v| watch::norm(v) == wanted)
+            .ok_or_else(|| Error::Denied(format!("no row has the Key value \"{}\" in {sheet}: column {}", key.trim(), kc.letter())))?;
+        if self.watches.of(user).len() >= watch::WATCHES_MAX {
+            return Err(Error::Denied(format!("you already watch {} items, the most there can be: stop watching some first", watch::WATCHES_MAX)));
+        }
+        let added = self.watches.add(watch::Entry {
+            user: user.to_string(),
+            book: book.to_string(),
+            sheet: sheet.clone(),
+            key: spelled.clone(),
+            since: now_ms(),
+        })?;
+        log::info!("{book}: {user} watches {sheet}!{spelled}");
+        Ok(if added { format!("You are watching {spelled}.") } else { format!("You already watch {spelled}.") })
+    }
+
+    /// `user`'s watched items, each with whether they can still open its workbook.
+    fn watches_of(&self, user: &str, role: Role) -> Vec<proto::WatchInfo> {
+        let now = now_ms();
+        self.watches
+            .of(user)
+            .into_iter()
+            .map(|w| {
+                let meta = self.metas.get(&w.book);
+                proto::WatchInfo {
+                    accessible: meta.is_some_and(|m| permission(m, user, role, now).is_some()),
+                    book_name: meta.map(|m| m.name.clone()).unwrap_or_default(),
+                    book: w.book,
+                    sheet: w.sheet,
+                    key: w.key,
+                    since: w.since,
+                }
+            })
+            .collect()
+    }
+
+    /// The My trackers page for `user` (`mytrackers.rs`): built from what the server keeps, only
+    /// from workbooks the person may open, and reused for a minute unless `refresh` is set.
+    fn my_trackers(&mut self, user: &str, role: Role, refresh: bool) -> proto::MyTrackers {
+        let now = now_ms();
+        if !refresh
+            && let Some((at, s)) = self.my_cache.get(user)
+            && now - *at < mytrackers::CACHE_MS
+        {
+            return s.clone();
+        }
+        let today = chrono::Local::now().format("%Y-%m-%d").to_string();
+        let limit = mytrackers::due_limit(&today);
+        let mut out = proto::MyTrackers { at: now, ..proto::MyTrackers::default() };
+        let may_open: HashSet<String> = self.metas.values().filter(|m| permission(m, user, role, now).is_some()).map(|m| m.id.clone()).collect();
+        let name_of = |st: &State, id: &str| st.metas.get(id).map(|m| m.name.clone()).unwrap_or_default();
+
+        // (a) My open assignments due within a week, or overdue: Assigned to Me, narrowed.
+        out.assigned = self
+            .assigned_to(user, role)
+            .into_iter()
+            .filter(|a| a.status != "done" && !a.due.is_empty() && a.due <= limit)
+            .map(|a| proto::TrackerLine {
+                overdue: a.due < today,
+                book: a.book,
+                book_name: a.book_name,
+                sheet: a.sheet,
+                cell: a.cell,
+                title: a.title,
+                due: a.due,
+                ..proto::TrackerLine::default()
+            })
+            .collect();
+        out.assigned_more = mytrackers::cap(&mut out.assigned);
+
+        // (b) Watched items others changed since the person last opened the workbook. The server
+        // keeps no history of its watch notices, so this reads the edit history at the item's row.
+        let mut history: HashMap<String, Vec<proto::Change>> = HashMap::new();
+        for w in self.watches.of(user) {
+            if !may_open.contains(&w.book) || self.load_book(&w.book).is_err() {
+                continue;
+            }
+            let Some(row) = self.books.get(&w.book).and_then(|b| watch::row_of(&b.wb, &w.sheet, &w.key)) else { continue };
+            let opened = self.opens.last(user, &w.book).unwrap_or(0);
+            let dir = self.book_dir(&w.book);
+            let changes = history.entry(w.book.clone()).or_insert_with(|| mytrackers::changes_by_others(&dir, user, opened));
+            let mine: Vec<&proto::Change> = changes
+                .iter()
+                .filter(|c| c.time > w.since && c.sheet == w.sheet && gridcraft_engine::core::CellRef::parse(&c.cell).is_some_and(|r| r.row == row))
+                .collect();
+            let Some(last) = mine.last() else { continue };
+            out.watched.push(proto::TrackerLine {
+                book: w.book.clone(),
+                book_name: name_of(self, &w.book),
+                sheet: w.sheet.clone(),
+                cell: last.cell.clone(),
+                title: w.key.clone(),
+                detail: last.display.clone(),
+                count: mine.len() as u32,
+                time: last.time,
+                ..proto::TrackerLine::default()
+            });
+        }
+        out.watched.sort_by(|a, b| b.time.cmp(&a.time).then_with(|| a.title.cmp(&b.title)));
+        out.watched_more = mytrackers::cap(&mut out.watched);
+
+        // (c) The last Quality Check of workbooks the person created.
+        for m in self.metas.values().filter(|m| m.created_by == user && may_open.contains(&m.id)) {
+            if let Some((at, profile, findings)) = mytrackers::last_qc(&self.book_dir(&m.id)) {
+                out.qc.push(proto::TrackerLine {
+                    book: m.id.clone(),
+                    book_name: m.name.clone(),
+                    title: profile,
+                    count: findings.min(u64::from(u32::MAX)) as u32,
+                    time: at,
+                    ..proto::TrackerLine::default()
+                });
+            }
+        }
+        out.qc.sort_by(|a, b| b.time.cmp(&a.time).then_with(|| a.book_name.cmp(&b.book_name)));
+        out.qc_more = mytrackers::cap(&mut out.qc);
+
+        // (d) Workbooks the person has opened that others changed since.
+        for (book, last_open) in self.opens.books_of(user) {
+            if !may_open.contains(&book) {
+                continue;
+            }
+            // The same read card (b) made for this workbook (it also counts from the last open).
+            let changes = history.remove(&book).unwrap_or_else(|| mytrackers::changes_by_others(&self.book_dir(&book), user, last_open));
+            let Some(last) = changes.last() else { continue };
+            out.changes.push(proto::TrackerLine {
+                book: book.clone(),
+                book_name: name_of(self, &book),
+                sheet: last.sheet.clone(),
+                cell: last.cell.clone(),
+                title: name_of(self, &book),
+                detail: last.display.clone(),
+                count: changes.len() as u32,
+                time: last.time,
+                ..proto::TrackerLine::default()
+            });
+        }
+        out.changes.sort_by(|a, b| b.time.cmp(&a.time).then_with(|| a.book_name.cmp(&b.book_name)));
+        out.changes_more = mytrackers::cap(&mut out.changes);
+
+        self.my_cache.insert(user.to_string(), (now, out.clone()));
+        out
+    }
+
+    /// Tells each watcher what the edit did to their item, if they may still open the workbook.
+    fn tell_watchers(&self, book: &str, display: &str, events: Vec<watch::Event>) {
+        let Some(m) = self.metas.get(book) else { return };
+        let now = now_ms();
+        for ev in events {
+            let Some(rec) = self.users.iter().find(|u| u.user == ev.user && !u.disabled) else { continue };
+            if permission(m, &ev.user, rec.role, now).is_none() {
+                continue;
+            }
+            log::info!("{book}: {display} changed {}!{}, watched by {}", ev.sheet, ev.cell, ev.user);
+            self.notify(
+                &ev.user,
+                Notice {
+                    kind: "watch".into(),
+                    book: book.to_string(),
+                    name: m.name.clone(),
+                    by: display.to_string(),
+                    text: ev.text,
+                    sheet: ev.sheet,
+                    cell: ev.cell,
+                    source: if ev.removed { "removed".into() } else { String::new() },
+                    ..Notice::default()
+                },
+            );
+        }
     }
 
     /// Assigns `cell` of `sheet` to `who`; returns what to tell the person who did it.
@@ -2167,6 +2563,11 @@ impl State {
         if let Some(b) = self.books.get_mut(&book) {
             b.touched = now_ms();
         }
+        // "Changes since you last opened" (My trackers) counts from here.
+        if let Err(e) = self.opens.record(&user, &book, now_ms()) {
+            log::warn!("{book}: opens of {user}: {e}");
+        }
+        self.my_cache.remove(&user);
         if let Some(c) = self.conns.get_mut(&conn)
             && !c.open.contains(&book)
         {
@@ -2223,6 +2624,62 @@ impl State {
         self.save_meta(&m)?;
         if let Some(b) = self.books.get_mut(&book) {
             b.meta.name = m.name.clone();
+        }
+        self.metas.insert(book, m);
+        self.broadcast_books();
+        Ok(())
+    }
+
+    /// Mirrors a workbook's project tag in its metadata (anyone who may edit it; last writer wins).
+    /// Logged in the edit history as a change that is not one cell.
+    fn on_set_project(&mut self, who: Caller, book: String, project: String) -> Result<()> {
+        let Caller { user, role, display } = who;
+        self.require(&user, role, &book, true)?;
+        let project = project.trim().to_string();
+        if project.chars().count() > MAX_PROJECT || project.chars().any(char::is_control) {
+            return Err(Error::Denied(format!("a project is a job number of at most {MAX_PROJECT} characters")));
+        }
+        let mut m = self.metas.get(&book).cloned().ok_or_else(|| Error::Denied("no such workbook".into()))?;
+        if m.project == project {
+            return Ok(());
+        }
+        let old = std::mem::replace(&mut m.project, project.clone());
+        self.save_meta(&m)?;
+        let time = now_ms();
+        if let Some(b) = self.books.get_mut(&book) {
+            b.meta.project = project.clone();
+            let change = Change {
+                seq: b.meta.seq,
+                time,
+                user: user.clone(),
+                display,
+                sheet: String::new(),
+                cell: String::new(),
+                old: format!("Project: {old}"),
+                new: format!("Project: {project}"),
+                refused: None,
+                guard: None,
+            };
+            if let Ok(l) = serde_json::to_string(&change) {
+                let _ = writeln!(b.audit, "{l}");
+                let _ = b.audit.flush();
+            }
+        } else if let Ok(mut f) = open_log(&self.book_dir(&book).join("audit.jsonl")) {
+            let change = Change {
+                seq: m.seq,
+                time,
+                user: user.clone(),
+                display,
+                sheet: String::new(),
+                cell: String::new(),
+                old: format!("Project: {old}"),
+                new: format!("Project: {project}"),
+                refused: None,
+                guard: None,
+            };
+            if let Ok(l) = serde_json::to_string(&change) {
+                let _ = writeln!(f, "{l}");
+            }
         }
         self.metas.insert(book, m);
         self.broadcast_books();
@@ -2400,11 +2857,58 @@ impl State {
         let instance = self.conns.get(&conn).map(|c| c.instance.clone()).unwrap_or_default();
         let b = self.books.get_mut(book).ok_or_else(|| Error::Denied("no such workbook".into()))?;
         let time = now_ms();
+        // Guarded tracker columns (`tracker.rs`): what they refuse comes out of the edit, in this
+        // same step, so two people cannot both get past them.
+        let roster: Vec<tracker::Person> =
+            self.users.iter().filter(|u| !u.disabled).map(|u| tracker::Person { user: u.user.clone(), name: u.display.clone() }).collect();
+        let checked = if user == AUTOMATION {
+            tracker::Checked { patch, ..tracker::Checked::default() }
+        } else {
+            tracker::check_patch(&b.wb, patch, user, role == Role::Admin, &roster)
+        };
+        let (patch, refusals, adjusted) = (checked.patch, checked.refused, checked.adjusted);
+        if !refusals.is_empty() {
+            for r in &refusals {
+                let line = Change {
+                    seq: b.meta.seq + 1,
+                    time,
+                    user: user.to_string(),
+                    display: display.to_string(),
+                    sheet: r.sheet.clone(),
+                    cell: r.cell.clone(),
+                    old: r.old.clone(),
+                    new: r.new.clone(),
+                    refused: Some(r.rule.clone()),
+                    guard: None,
+                };
+                if let Ok(l) = serde_json::to_string(&line) {
+                    let _ = writeln!(b.audit, "{l}");
+                }
+            }
+            let _ = b.audit.flush();
+            log::info!("{book}: {user}: {} cell(s) refused by a tracker column", refusals.len());
+            if patch.is_empty() {
+                let msg = ServerMsg::Refused { book: book.to_string(), cseq, dropped: true, refused: refusals, adjusted };
+                self.reply(conn, &msg);
+                return Ok(());
+            }
+        }
         let changes = describe(&b.wb, &patch, b.meta.seq + 1, time, user, display);
         let mut next = b.wb.clone();
         patch::apply(&mut next, &patch)?;
         let people: Vec<mention::Person> = self.users.iter().filter(|u| !u.disabled).map(|u| (u.user.clone(), u.display.clone())).collect();
         let mentions = if user == AUTOMATION { Vec::new() } else { mention::new_mentions(&b.wb, &next, &patch, &people) };
+        // Items people watch (`watch.rs`): matched here, with the mentions, from the book's index.
+        let watched = if self.watches.has_book(book) {
+            let (metas, users) = (&self.metas, &self.users);
+            let can_open = |who: &str| match (metas.get(book), users.iter().find(|u| u.user == who && !u.disabled)) {
+                (Some(m), Some(rec)) => permission(m, who, rec.role, time).is_some(),
+                _ => false,
+            };
+            self.watches.observe(book, &b.wb, &next, &patch, user, &can_open)
+        } else {
+            Vec::new()
+        };
         // Cells someone else changed after the last edit this client had seen.
         let mut conflicts = Vec::new();
         if let Some(base) = base {
@@ -2439,6 +2943,11 @@ impl State {
                 b.last_edits.insert((c.sheet.clone(), at), (c.user.clone(), c.time));
                 b.writes.insert((c.sheet.clone(), at), (entry.seq, instance.clone(), user.to_string()));
             }
+        }
+        // A column that became guarded with this edit: noted, so What Moved can tell the changes
+        // made before it was checked.
+        if entry.patch.fields.contains_key("names") {
+            note_new_guards(&mut b.audit, &b.wb, &next, entry.seq, time, user, display);
         }
         let _ = b.audit.flush();
         b.wb = next;
@@ -2476,7 +2985,11 @@ impl State {
         let msg =
             ServerMsg::Patched { book: book.to_string(), seq, time, user: user.to_string(), origin: entry.origin, patch: entry.patch, conflicts };
         self.broadcast(book, &msg, None);
+        if !refusals.is_empty() || adjusted > 0 {
+            self.reply(conn, &ServerMsg::Refused { book: book.to_string(), cseq, dropped: false, refused: refusals, adjusted });
+        }
         self.tell_mentioned(book, user, display, &mentions);
+        self.tell_watchers(book, display, watched);
         if version_due {
             if let Err(e) = self.save_version(book, "auto", "automatic") {
                 log::error!("{book}: automatic version failed: {e}");
@@ -2538,6 +3051,100 @@ impl State {
         }
     }
 
+    /// The morning digests due at `now` (the server's clock, passed in so tests need not wait
+    /// for the morning): one notice for each person who turned it on, whose time has come and
+    /// who has not had today's. The day is recorded before anything is sent, so a restart
+    /// never repeats it; nobody is told when nothing is overdue. Returns how many were sent.
+    fn run_digests(&mut self, now: chrono::NaiveDateTime) -> usize {
+        let mut prefs = digest::load(&self.dir);
+        let due: Vec<String> = prefs.iter().filter(|(_, p)| digest::is_due(p, now)).map(|(u, _)| u.clone()).collect();
+        if due.is_empty() {
+            return 0;
+        }
+        let today = now.format("%Y-%m-%d").to_string();
+        for u in &due {
+            if let Some(p) = prefs.get_mut(u) {
+                p.last = today.clone();
+            }
+        }
+        if let Err(e) = digest::save(&self.dir, &prefs) {
+            log::warn!("digest.json: {e}");
+            return 0;
+        }
+        let mut sent = 0;
+        for user in due {
+            let Some(role) = self.users.iter().find(|u| u.user == user && !u.disabled).map(|u| u.role) else { continue };
+            let groups = self.digest_groups(&user, role, &today);
+            if groups.is_empty() {
+                continue;
+            }
+            let text = digest::summary(&groups);
+            self.notify(&user, Notice { kind: "digest".into(), by: "Overdue digest".into(), text, groups, ..Notice::default() });
+            sent += 1;
+        }
+        sent
+    }
+
+    /// What is overdue for `user` on `today`: assigned items (not done, due before today) in
+    /// the workbooks they created or assigned from, plus the "overdue items" step of the
+    /// automation rules of workbooks they created, by assignee.
+    fn digest_groups(&mut self, user: &str, role: Role, today: &str) -> Vec<proto::DigestGroup> {
+        let now = now_ms();
+        let books: Vec<(String, String, bool)> = self
+            .metas
+            .values()
+            .filter(|m| permission(m, user, role, now).is_some())
+            .map(|m| (m.id.clone(), m.name.clone(), m.created_by == user))
+            .collect();
+        let mut items: Vec<(String, proto::DigestItem)> = Vec::new();
+        for (id, name, mine) in books {
+            let assigned = tasks::load_assignments(&self.book_dir(&id));
+            for a in assigned.iter().filter(|a| a.status != "done" && !a.due.is_empty() && a.due.as_str() < today && (mine || a.by == user)) {
+                let title = if a.title.is_empty() { format!("{}!{}", a.sheet, a.cell) } else { a.title.clone() };
+                items.push((
+                    a.user.clone(),
+                    proto::DigestItem {
+                        book: id.clone(),
+                        book_name: name.clone(),
+                        sheet: a.sheet.clone(),
+                        cell: a.cell.split(':').next().unwrap_or_default().to_string(),
+                        title,
+                        due: a.due.clone(),
+                    },
+                ));
+            }
+            if !mine {
+                continue;
+            }
+            let rules: Vec<Rule> = load_rules(&self.book_dir(&id)).into_iter().filter(|r| r.enabled).collect();
+            if !rules.iter().any(|r| r.actions.iter().any(|a| matches!(a, proto::Action::Overdue { .. }))) || self.load_book(&id).is_err() {
+                continue;
+            }
+            let Some(wb) = self.books.get(&id).map(|b| b.wb.clone()) else { continue };
+            let sheet = wb.sheets.first().map(|s| s.name.clone()).unwrap_or_default();
+            for r in &rules {
+                for a in &r.actions {
+                    let proto::Action::Overdue { date_column, status_column, done } = a else { continue };
+                    for (row, date, status) in overdue(&wb, date_column, status_column, done).into_iter().take(proto::DIGEST_ITEMS) {
+                        items.push((
+                            String::new(),
+                            proto::DigestItem {
+                                book: id.clone(),
+                                book_name: name.clone(),
+                                sheet: sheet.clone(),
+                                cell: format!("{}{row}", date_column.trim().to_ascii_uppercase()),
+                                title: format!("{}: row {row}, status \"{status}\"", r.name),
+                                due: date,
+                            },
+                        ));
+                    }
+                }
+            }
+        }
+        let users = &self.users;
+        digest::group(items, |u| users.iter().find(|x| x.user == u).map_or_else(|| u.to_string(), |x| x.display.clone()))
+    }
+
     /// Runs a rule's steps on the server's copy of the workbook; returns what it found.
     fn run_rule(&mut self, book: &str, rule: &Rule, change: Option<(&Change, &str)>) -> Result<String> {
         self.load_book(book)?;
@@ -2552,10 +3159,30 @@ impl State {
                 proto::Action::QualityCheck => {
                     let mut s = gridcraft_engine::Session::new();
                     s.add_document(gridcraft_engine::DocState::new(wb.clone(), None, name.clone(), gridcraft_engine::Trust::FromFile));
-                    match s.execute("data.qualityCheck", serde_json::json!({"limit": 500})) {
+                    // A workbook made from a template that names a default profile runs that profile
+                    // (the office's copy of it); with none, or one the library lacks, the plain check.
+                    let wanted = gridcraft_engine::cmd::dex::provenance::default_profile(&wb);
+                    let profile = wanted.as_ref().and_then(|n| list_qc_profiles(&self.dir).into_iter().find(|p| p.name.eq_ignore_ascii_case(n)));
+                    let params = serde_json::json!({"limit": 500});
+                    let run = match &profile {
+                        Some(p) => gridcraft_engine::cmd::dex::qcprofile::run_rules(&mut s, &params, &p.rules),
+                        None => s.execute("data.qualityCheck", params),
+                    };
+                    match run {
                         Ok(r) => {
                             let total = r.get("total").and_then(serde_json::Value::as_u64).unwrap_or(0);
-                            found.push(format!("{total} quality issue(s)"));
+                            match (&profile, &wanted) {
+                                (Some(p), _) => found.push(format!("{total} quality issue(s) by the profile \"{}\"", p.name)),
+                                (None, Some(n)) => found.push(format!(
+                                    "{total} quality issue(s) (the profile \"{n}\" is not in the office library: the standard check ran)"
+                                )),
+                                (None, None) => found.push(format!("{total} quality issue(s)")),
+                            }
+                            // Kept for the read API (`/api/v1/trackers`): the last run, and no more.
+                            let run = serde_json::json!({"at": now_ms(), "profile": profile.as_ref().map(|p| p.name.clone()), "findings": total});
+                            if let Err(e) = write_atomic(&self.book_dir(book).join(QC_FILE), run.to_string().as_bytes()) {
+                                log::warn!("{book}: {QC_FILE}: {e}");
+                            }
                             for i in r.get("issues").and_then(serde_json::Value::as_array).into_iter().flatten().take(500) {
                                 let g = |k: &str| i.get(k).and_then(serde_json::Value::as_str).unwrap_or("").to_string();
                                 rows.push(vec!["Quality".into(), g("cell"), g("message"), g("suggestion")]);
@@ -2661,7 +3288,14 @@ impl Server {
         let mut st = lock(&self.state);
         st.reload_profiles();
         st.run_due_rules();
+        st.run_digests(chrono::Local::now().naive_local());
         st.unload_idle();
+    }
+
+    /// The morning digests due at `now` on the server's clock (the half-minute round passes the
+    /// real time; tests pass their own). Returns how many were sent.
+    pub fn run_digests_at(&self, now: chrono::NaiveDateTime) -> usize {
+        lock(&self.state).run_digests(now)
     }
 
     /// Looks for a new installer in `updates/` and tells everyone connected about it.
@@ -2775,6 +3409,89 @@ impl Server {
             .collect()
     }
 
+    /// Read API: what Dexterity One's roll-up shows for one project (`GET /api/v1/trackers`). Only
+    /// shared workbooks tagged with `project` (case and surrounding space ignored; an empty
+    /// project lists none) are listed, from the server's current copy, at the time stamped as
+    /// `at`. A workbook limited to named people, or past its expiry date, is only counted in
+    /// `restricted`: the token names no person, so nobody's access can be judged. Nothing of the
+    /// cells leaves except the count of each status value. At most `limit` workbooks are listed.
+    pub fn api_trackers(&self, project: &str, limit: usize) -> serde_json::Value {
+        let mut st = lock(&self.state);
+        let at = now_ms();
+        let want = project.trim().to_string();
+        let today = chrono::Local::now().format("%Y-%m-%d").to_string();
+        let mut ids: Vec<String> = if want.is_empty() {
+            Vec::new()
+        } else {
+            st.metas.values().filter(|m| m.project.trim().eq_ignore_ascii_case(&want)).map(|m| m.id.clone()).collect()
+        };
+        ids.sort_by_key(|id| st.metas.get(id).map(|m| (m.name.to_lowercase(), m.id.clone())));
+        let mut restricted = 0usize;
+        let mut books = Vec::new();
+        for id in ids {
+            let Some(m) = st.metas.get(&id).cloned() else { continue };
+            if m.access.mode == "people" || m.access.expires.is_some_and(|t| at > t) {
+                restricted += 1;
+                continue;
+            }
+            if books.len() >= limit {
+                continue;
+            }
+            let status_columns = match st.load_book(&id) {
+                Ok(()) => st.books.get(&id).map(|b| status_counts(&b.wb)).unwrap_or_default(),
+                Err(e) => {
+                    log::warn!("{id}: trackers: {e}");
+                    Vec::new()
+                }
+            };
+            let overdue =
+                tasks::load_assignments(&st.book_dir(&id)).iter().filter(|a| a.status != "done" && !a.due.is_empty() && a.due < today).count();
+            let qc = fs::read(st.book_dir(&id).join(QC_FILE))
+                .ok()
+                .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
+                .filter(|v| v.get("at").is_some_and(serde_json::Value::is_i64) && v.get("findings").is_some_and(serde_json::Value::is_u64))
+                .map(|v| serde_json::json!({"at": v["at"], "profile": v.get("profile").cloned().unwrap_or(serde_json::Value::Null), "findings": v["findings"]}));
+            let sharer = m.source.as_ref().map_or(m.created_by.as_str(), |s| s.user.as_str());
+            books.push(serde_json::json!({
+                "id": m.id, "name": m.name, "link": proto::link(&st.address, &m.id), "sharer": st.account_of(sharer),
+                "lastChange": if m.modified > 0 { serde_json::json!(m.modified) } else { serde_json::Value::Null },
+                "statusColumns": status_columns, "overdue": overdue, "qc": qc,
+            }));
+        }
+        serde_json::json!({"project": want, "at": at, "books": books, "restricted": restricted})
+    }
+
+    /// Every guarded tracker column of a shared workbook (loaded if it is not in memory).
+    pub fn tracker_columns(&self, book: &str) -> Result<Vec<tracker::TrackerColumn>> {
+        let mut st = lock(&self.state);
+        st.load_book(book)?;
+        Ok(st.books.get(book).map(|b| tracker::tracker_columns(&b.wb)).unwrap_or_default())
+    }
+
+    /// What moved in `[from, to)` (ms since 1970) in a shared workbook: the status changes of its
+    /// guarded Status-list columns (refused edits are not changes), counted per from → to with the
+    /// rows, who and when, and the rows newly overdue. Worked out from the audit file, bounded by
+    /// the period, and kept for ten minutes per (workbook, period).
+    pub fn status_transitions(&self, book: &str, from: i64, to: i64) -> Result<Arc<moved::Moved>> {
+        lock(&self.state).status_transitions(book, from, to)
+    }
+
+    /// The Key column of a sheet of a shared workbook: unique and never blank. `None` when the
+    /// sheet has none.
+    pub fn tracker_key_column(&self, book: &str, sheet: &str) -> Result<Option<tracker::TrackerColumn>> {
+        let mut st = lock(&self.state);
+        st.load_book(book)?;
+        Ok(st.books.get(book).and_then(|b| tracker::key_column(&b.wb, sheet)))
+    }
+
+    /// The guarded Status-list columns of a shared workbook (of one sheet, or of all) with the
+    /// values each allows, in the list's spelling.
+    pub fn tracker_status_columns(&self, book: &str, sheet: Option<&str>) -> Result<Vec<tracker::StatusColumn>> {
+        let mut st = lock(&self.state);
+        st.load_book(book)?;
+        Ok(st.books.get(book).map(|b| tracker::status_columns(&b.wb, sheet)).unwrap_or_default())
+    }
+
     /// Read API: what is assigned to `user` (lower case), open ones first.
     pub fn api_assigned(&self, user: &str) -> Vec<serde_json::Value> {
         let st = lock(&self.state);
@@ -2861,6 +3578,28 @@ fn first_cell(range: &str) -> String {
     range.split(':').next().unwrap_or(range).to_string()
 }
 
+/// Writes the audit line for each column an edit made a guarded tracker column.
+fn note_new_guards(audit: &mut File, before: &Workbook, next: &Workbook, seq: u64, time: i64, user: &str, display: &str) {
+    let known: Vec<String> = tracker::tracker_columns(before).into_iter().map(|c| c.id).collect();
+    for c in tracker::tracker_columns(next).into_iter().filter(|c| !known.contains(&c.id)) {
+        let line = Change {
+            seq,
+            time,
+            user: user.to_string(),
+            display: display.to_string(),
+            sheet: c.sheet.clone(),
+            cell: String::new(),
+            old: String::new(),
+            new: format!("guarded column {} ({})", c.letter(), c.kind.label()),
+            refused: None,
+            guard: Some(c.id.clone()),
+        };
+        if let Ok(l) = serde_json::to_string(&line) {
+            let _ = writeln!(audit, "{l}");
+        }
+    }
+}
+
 /// The audit lines for a patch: one per cell whose content a person changed (values that were
 /// only recalculated are not anyone's edit), plus one per sheet-level change.
 fn describe(wb: &Workbook, p: &WbPatch, seq: u64, time: i64, user: &str, display: &str) -> Vec<Change> {
@@ -2874,6 +3613,8 @@ fn describe(wb: &Workbook, p: &WbPatch, seq: u64, time: i64, user: &str, display
         cell,
         old,
         new,
+        refused: None,
+        guard: None,
     };
     if let Some(st) = &p.structure {
         let after: Vec<String> = st
@@ -3081,6 +3822,32 @@ fn overdue(wb: &Workbook, date_col: &str, status_col: &str, done: &str) -> Vec<(
     out
 }
 
+/// For each guarded Status column of the workbook: how many cells below the header hold each
+/// value (the list's spelling; a value off the list under its own text; blanks not counted).
+/// Only these counts leave the server.
+fn status_counts(wb: &Workbook) -> Vec<serde_json::Value> {
+    tracker::status_columns(wb, None)
+        .into_iter()
+        .map(|c| {
+            let mut counts: BTreeMap<String, u64> = c.values.iter().map(|v| (v.clone(), 0)).collect();
+            if let Some(sh) = wb.sheets.iter().find(|s| s.name.eq_ignore_ascii_case(&c.sheet)) {
+                for (_, cell) in sh.cells.iter().filter(|(at, _)| at.col == c.column && at.row > c.header_row).take(STATUS_SCAN_MAX) {
+                    let text = patch::value_text(&cell.value);
+                    let text = text.trim();
+                    if text.is_empty() {
+                        continue;
+                    }
+                    // Free text never leaves: a value that is not on the list is counted as "(other)".
+                    let key = c.values.iter().find(|v| v.eq_ignore_ascii_case(text)).map_or_else(|| "(other)".to_string(), Clone::clone);
+                    *counts.entry(key).or_insert(0) += 1;
+                }
+            }
+            let column = if c.header.trim().is_empty() { gridcraft_engine::core::col_to_letters(c.column) } else { c.header.trim().to_string() };
+            serde_json::json!({"sheet": c.sheet, "column": column, "counts": counts})
+        })
+        .collect()
+}
+
 /// The template library (`templates/<id>.json` beside `<id>.xlsx`), by category then name.
 fn list_templates(dir: &Path) -> Vec<TemplateInfo> {
     let mut out: Vec<TemplateInfo> = fs::read_dir(dir.join("templates"))
@@ -3094,6 +3861,21 @@ fn list_templates(dir: &Path) -> Vec<TemplateInfo> {
         })
         .unwrap_or_default();
     out.sort_by_key(|t| (t.category.to_lowercase(), t.name.to_lowercase()));
+    out
+}
+
+/// The Quality Check profile library (`qc-profiles/<id>.json`), by name.
+fn list_qc_profiles(dir: &Path) -> Vec<QcProfile> {
+    let mut out: Vec<QcProfile> = fs::read_dir(dir.join("qc-profiles"))
+        .map(|rd| {
+            rd.flatten()
+                .filter(|e| e.path().extension().is_some_and(|x| x == "json"))
+                .filter_map(|e| fs::read(e.path()).ok().and_then(|b| serde_json::from_slice::<QcProfile>(&b).ok()))
+                .take(5000)
+                .collect()
+        })
+        .unwrap_or_default();
+    out.sort_by_key(|p| p.name.to_lowercase());
     out
 }
 
@@ -3367,7 +4149,15 @@ mod housekeeping_tests {
         let midday = |age_days: i64| (now / DAY_MS - age_days) * DAY_MS + DAY_MS / 2;
         let midweek = |age_days: i64| ((now - age_days * DAY_MS) / (7 * DAY_MS)) * 7 * DAY_MS + 7 * DAY_MS / 2;
         let add = |n: usize, at: i64, hour: i64, label: &str| {
-            let v = VersionInfo { id: format!("v{n}"), seq: 1, time: at - hour * 3_600_000, user: "auto".into(), label: label.into(), size: 1 };
+            let v = VersionInfo {
+                id: format!("v{n}"),
+                seq: 1,
+                time: at - hour * 3_600_000,
+                user: "auto".into(),
+                label: label.into(),
+                size: 1,
+                issued: None,
+            };
             fs::write(vdir.join(format!("v{n}.json")), serde_json::to_vec(&v).expect("json")).expect("w");
             fs::write(vdir.join(format!("v{n}.xlsx")), b"x").expect("w");
         };

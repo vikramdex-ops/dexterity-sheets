@@ -113,6 +113,17 @@ pub enum ClientMsg {
         book: String,
         name: String,
     },
+    /// Records the workbook's project tag (job number; empty clears it) in the server's copy of
+    /// its metadata. Anyone who may edit the workbook; the last writer wins and it is logged in
+    /// the workbook's edit history.
+    SetProject {
+        book: String,
+        project: String,
+    },
+    /// The workbooks the person may open that are tagged with this project (reply: `ProjectBooks`).
+    BooksForProject {
+        project: String,
+    },
     /// A shared workbook's automation rules.
     GetRules {
         book: String,
@@ -126,6 +137,13 @@ pub enum ClientMsg {
     RunRule {
         book: String,
         id: String,
+    },
+    /// The person's own morning digest setting.
+    GetDigest,
+    /// Turns the morning digest on or off and sets its time (`HH:MM`, the server's clock).
+    SetDigest {
+        enabled: bool,
+        time: String,
     },
     /// The office's approved templates.
     ListTemplates,
@@ -145,11 +163,29 @@ pub enum ClientMsg {
         /// Workflows this template is required for ("Document register for client submissions").
         #[serde(default)]
         mandatory: String,
+        /// The Quality Check profile (by name) a workbook made from this template runs by default.
+        #[serde(default)]
+        default_profile: String,
         xlsx: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         sha256: Option<String>,
     },
     DeleteTemplate {
+        id: String,
+    },
+    /// The office's Quality Check profiles (`qc-profiles/`).
+    ListQcProfiles,
+    /// Adds or replaces (same `id`) an office Quality Check profile: administrators only. `rules`
+    /// are the ordinary `rules` of `data.qualityCheck`, stored as given.
+    PublishQcProfile {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<String>,
+        name: String,
+        #[serde(default)]
+        description: String,
+        rules: serde_json::Value,
+    },
+    DeleteQcProfile {
         id: String,
     },
     /// Who may open a shared workbook and what they may do (its creator or an administrator).
@@ -197,10 +233,24 @@ pub enum ClientMsg {
         user: Option<String>,
         limit: usize,
     },
+    /// What moved in `[from, to)` (ms since 1970): status changes of guarded columns, newly
+    /// overdue rows (Review ▸ What Moved).
+    WhatMoved {
+        book: String,
+        from: i64,
+        to: i64,
+    },
     Versions {
         book: String,
     },
     SaveVersion {
+        book: String,
+        label: String,
+    },
+    /// Keep the workbook as it is now as an issued version (Review ▸ Versions ▸ Mark as issued…),
+    /// with a label such as "Rev B · IFC · 4 Dec". The server records who marked it and when.
+    /// Needs a label and an account that can edit. An older server does not know this message.
+    MarkIssued {
         book: String,
         label: String,
     },
@@ -266,6 +316,27 @@ pub enum ClientMsg {
     },
     /// The asker's own assignments across every shared workbook they may open (`Assigned`).
     ListAssigned,
+    /// Watches the item whose Key value is `key` on `sheet` of a shared workbook (anyone who may
+    /// open it): the person is told when someone else changes that row. Answered with `Watches`.
+    Watch {
+        book: String,
+        sheet: String,
+        key: String,
+    },
+    /// Stops watching an item. Answered with `Watches`.
+    Unwatch {
+        book: String,
+        sheet: String,
+        key: String,
+    },
+    /// The asker's own watches (`Watches`).
+    ListWatches,
+    /// The asker's My trackers summary (`MyTrackers`): what is due, what changed, what to look at.
+    /// The server reuses one it built in the last minute unless `refresh` is set.
+    MyTrackers {
+        #[serde(default)]
+        refresh: bool,
+    },
     Ping,
 }
 
@@ -285,6 +356,67 @@ pub struct PersonInfo {
     pub online: bool,
     /// The shared workbooks they have open, among those the asker may open: (id, name).
     pub books: Vec<(String, String)>,
+}
+
+/// An item (a row, found by its Key value) a person watches.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct WatchInfo {
+    pub book: String,
+    /// The workbook's name (empty when it no longer exists).
+    pub book_name: String,
+    pub sheet: String,
+    /// The item's Key value, as the sheet spells it now.
+    pub key: String,
+    /// When it was watched (ms since 1970).
+    pub since: i64,
+    /// False when the person can no longer open the workbook (access removed, or it was deleted):
+    /// the server sends nothing for it until they can, and the list says so.
+    pub accessible: bool,
+}
+
+/// One line of a My trackers card: where it is (so the window can open it at the cell) and what
+/// to say about it.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct TrackerLine {
+    pub book: String,
+    pub book_name: String,
+    /// Empty when the line is about the whole workbook.
+    pub sheet: String,
+    pub cell: String,
+    /// The assignment's title, the watched item's key, the Quality Check profile, or the workbook.
+    pub title: String,
+    /// What to add: who changed it, which cells.
+    pub detail: String,
+    /// Changes by others (cards b and d); findings (card c); 0 where it means nothing.
+    pub count: u32,
+    /// Assignments: the due date `YYYY-MM-DD`; otherwise empty.
+    pub due: String,
+    /// The time of the last change or check (ms since 1970); 0 for an assignment.
+    pub time: i64,
+    /// Assignments: the due date has passed.
+    pub overdue: bool,
+}
+
+/// The four cards of the My trackers page. Each holds at most 50 lines; `*_more` counts the rest.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct MyTrackers {
+    /// When the server built it (ms since 1970).
+    pub at: i64,
+    /// My open assignments due within 7 days or overdue.
+    pub assigned: Vec<TrackerLine>,
+    pub assigned_more: u32,
+    /// Watched items others changed since I last opened the workbook.
+    pub watched: Vec<TrackerLine>,
+    pub watched_more: u32,
+    /// The last Quality Check of workbooks I created.
+    pub qc: Vec<TrackerLine>,
+    pub qc_more: u32,
+    /// Workbooks I have opened, with the edits by others since.
+    pub changes: Vec<TrackerLine>,
+    pub changes_more: u32,
 }
 
 /// A cell or range of a shared workbook assigned to a person.
@@ -410,6 +542,9 @@ pub struct BookInfo {
     /// What the person this list is for may do: `editor` or `viewer`.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub permission: String,
+    /// The project (job number) the workbook is tagged with, as the workbook's own property says.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub project: String,
 }
 
 /// Who may open a shared workbook. Its creator and administrators always may, as editors.
@@ -495,11 +630,28 @@ pub struct TemplateInfo {
     pub description: String,
     /// Required for these workflows (empty: optional).
     pub mandatory: String,
+    /// The Quality Check profile (by name) a workbook made from it runs by default.
+    pub default_profile: String,
     /// Each publish of the same template counts up.
     pub version: u32,
     pub updated: i64,
     pub updated_by: String,
     pub size: u64,
+}
+
+/// A Quality Check profile in the office library: a named list of the rules `data.qualityCheck`
+/// takes, kept as given.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct QcProfile {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    pub rules: serde_json::Value,
+    /// Each publish of the same profile counts up.
+    pub version: u32,
+    pub updated: i64,
+    pub updated_by: String,
 }
 
 /// Something worth telling a person about: a workbook shared with them, their access changed,
@@ -510,7 +662,7 @@ pub struct Notice {
     pub id: String,
     pub time: i64,
     /// `shared`, `permission`, `revoked`, `mention`, `mentionNoAccess`, `assigned`,
-    /// `assignmentDone`, `changed`, `update`, `recovery`.
+    /// `assignmentDone`, `watch`, `changed`, `update`, `recovery`, `digest`.
     pub kind: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub book: String,
@@ -530,7 +682,57 @@ pub struct Notice {
     /// A mention: where it was written, `comment`, `note` or `cell` (empty: a comment).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub source: String,
+    /// A `digest` notice: the overdue items, grouped by who they are assigned to.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub groups: Vec<DigestGroup>,
 }
+
+/// One person's overdue items in a morning digest (`user` empty: items found by an automation
+/// rule, which are not assigned to anyone).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct DigestGroup {
+    /// The assignee's account in lower case.
+    pub user: String,
+    pub display: String,
+    /// How many items are overdue (`items` holds at most the first [`DIGEST_ITEMS`]).
+    pub total: usize,
+    pub items: Vec<DigestItem>,
+}
+
+/// One overdue item of a digest.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct DigestItem {
+    pub book: String,
+    pub book_name: String,
+    pub sheet: String,
+    pub cell: String,
+    pub title: String,
+    /// `YYYY-MM-DD`.
+    pub due: String,
+}
+
+/// Most items one person's group lists in a digest.
+pub const DIGEST_ITEMS: usize = 50;
+
+/// A person's morning digest setting, kept on the server.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct DigestSettings {
+    pub enabled: bool,
+    /// `HH:MM` on the server's clock.
+    pub time: String,
+}
+
+impl Default for DigestSettings {
+    fn default() -> DigestSettings {
+        DigestSettings { enabled: false, time: DIGEST_TIME.into() }
+    }
+}
+
+/// When the morning digest comes unless the person picks another time (server clock).
+pub const DIGEST_TIME: &str = "09:30";
 
 /// A `dexterity://` link to a shared workbook on `server` (`host:port`), which opens it in the
 /// app after the person's own permissions are checked. It carries no secret.
@@ -652,6 +854,15 @@ pub struct Change {
     pub cell: String,
     pub old: String,
     pub new: String,
+    /// Set when a guarded tracker column turned the edit down: the rule that refused it. `new`
+    /// is then what was turned down, and the cell kept `old`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refused: Option<String>,
+    /// Set on the line the server writes when an edit made a column a guarded tracker column:
+    /// the column's id. `new` says it in words; What Moved reads it to mark earlier changes
+    /// "before guard".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub guard: Option<String>,
 }
 
 /// A same-cell conflict: `user` changed the cell (to `theirs`) after the editor last saw it,
@@ -674,6 +885,21 @@ pub struct VersionInfo {
     pub user: String,
     pub label: String,
     pub size: u64,
+    /// Set when someone marked this version as issued. Left out of the record when it is not, and
+    /// read as `None` when absent, so an older server's versions and an older app both still work.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issued: Option<Issued>,
+}
+
+/// Who marked a version as issued, and when.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Issued {
+    /// The person's account (as in `VersionInfo::user`).
+    pub by: String,
+    /// The name to show for them.
+    pub display: String,
+    /// When it was marked, in milliseconds since 1970.
+    pub time: i64,
 }
 
 /// Whether a device may sign in for its person.
@@ -782,6 +1008,20 @@ pub enum ServerMsg {
         cseq: u64,
         reason: String,
     },
+    /// A guarded tracker column turned down (or corrected) cells of the person's edit
+    /// (`tracker.rs`). The rest of the edit was ordered as usual; the replica puts its view back
+    /// to what the server holds. `dropped`: nothing was left of the edit, so it was not ordered.
+    Refused {
+        book: String,
+        cseq: u64,
+        #[serde(default)]
+        dropped: bool,
+        #[serde(default)]
+        refused: Vec<crate::tracker::Refusal>,
+        /// Cells stored in the list's spelling instead of the one typed.
+        #[serde(default)]
+        adjusted: usize,
+    },
     PeerMoved {
         book: String,
         peer: Peer,
@@ -793,6 +1033,10 @@ pub enum ServerMsg {
     History {
         book: String,
         changes: Vec<Change>,
+    },
+    WhatMoved {
+        book: String,
+        moved: crate::moved::Moved,
     },
     Versions {
         book: String,
@@ -822,6 +1066,15 @@ pub enum ServerMsg {
     Templates {
         templates: Vec<TemplateInfo>,
     },
+    /// The office's Quality Check profiles (after `ListQcProfiles`, and whenever one changes).
+    QcProfiles {
+        profiles: Vec<QcProfile>,
+    },
+    /// After `BooksForProject`.
+    ProjectBooks {
+        project: String,
+        books: Vec<BookInfo>,
+    },
     /// Everyone on the server (after `ListPeople`, and whenever who is here changes).
     People {
         people: Vec<PersonInfo>,
@@ -830,9 +1083,22 @@ pub enum ServerMsg {
     Assigned {
         items: Vec<Assignment>,
     },
+    /// The person's own watched items.
+    Watches {
+        items: Vec<WatchInfo>,
+    },
+    /// The My trackers start page for the person (`mytrackers.rs`).
+    MyTrackers {
+        summary: MyTrackers,
+    },
     Rules {
         book: String,
         rules: Vec<Rule>,
+    },
+    /// The person's morning digest setting.
+    Digest {
+        enabled: bool,
+        time: String,
     },
     Template {
         info: TemplateInfo,
