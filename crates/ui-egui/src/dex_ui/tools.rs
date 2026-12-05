@@ -23,6 +23,8 @@ pub struct Tools {
     report: String,
     /// Data ▸ Cross-check with Report (`dex_ui/crosscheck.rs`).
     pub crosscheck: super::crosscheck::CrossCheck,
+    /// Review ▸ Changes Since Issue and Mark as Issued (`dex_ui/issued.rs`).
+    pub issued: super::issued::Issued,
 }
 
 /// Commands whose result opens a window here. Compare Files with neither side named opens its
@@ -77,6 +79,8 @@ pub fn review_buttons(app: &mut SheetApp, ui: &mut Ui) {
             app.run_or_alert("data.qualityCheck", json!({}));
         }
     });
+    // Issued baselines: a version marked as issued, and what moved since (dex_ui/issued.rs).
+    ui.vertical(|ui| super::issued::review_buttons(app, ui));
     // People on the office server and assignments (dex_ui/people.rs).
     ui.vertical(|ui| {
         if small_button(ui, Icon::Share, "People", "Everyone on the office server: who is online and in which spreadsheet", false).clicked() {
@@ -147,6 +151,7 @@ pub fn windows(app: &mut SheetApp, ctx: &egui::Context) {
     compare_form(app, ctx);
     results(app, ctx);
     super::crosscheck::windows(app, ctx);
+    super::issued::windows(app, ctx);
 }
 
 fn compare_form(app: &mut SheetApp, ctx: &egui::Context) {

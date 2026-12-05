@@ -21,6 +21,9 @@ const REACHABLE: &[(&str, &str)] = &[
     ("Notification settings", "collab.notifications"),
     ("Focus Cell", "view.focusCell"),
     ("Data › Cross-check with Report", "data.keyedCompare"),
+    ("Review › Changes Since Issue", "review.changesSinceIssue"),
+    ("Review › Versions › Mark as issued", "versions.markIssued"),
+    ("Issued versions", "versions.issued"),
     ("What's New", "help.whatsNew"),
     ("Remove precedent arrows", "formulas.removePrecedentArrows"),
     ("Remove dependent arrows", "formulas.removeDependentArrows"),
@@ -180,5 +183,42 @@ P-3,2\"
     );
     assert!(h.state().collab.tools.crosscheck.result().is_some(), "the result window has the comparison");
     assert!(h.query_by_label_contains("In report only").is_some(), "the result window names its lists");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn changes_since_issue_compares_an_unshared_workbook_with_a_saved_file() {
+    let mut h = app();
+    for (cell, input) in [("A1", "Tag"), ("B1", "Size"), ("A2", "P-1"), ("B2", "6\""), ("A3", "P-2"), ("B3", "4\"")] {
+        h.state_mut().run("cell.set", json!({"cell": cell, "input": input})).unwrap();
+    }
+    // Not shared: nothing on a server to mark or fetch, and the commands say so.
+    let issued = h.state_mut().run("versions.issued", json!({})).unwrap();
+    assert_eq!(issued["shared"], json!(false));
+    let e = h.state_mut().run("versions.markIssued", json!({"label": "Rev B"})).unwrap_err();
+    assert!(e.contains("shared"), "{e}");
+    let e = h.state_mut().run("review.changesSinceIssue", json!({"baseline": "issued", "key": "Tag"})).unwrap_err();
+    assert!(e.contains("saved file"), "{e}");
+    // The form opens for a menu-style call.
+    h.state_mut().run("review.changesSinceIssue", json!({"show": true})).unwrap();
+    h.run_steps(2);
+    assert!(h.state().collab.tools.issued.form);
+    assert!(h.query_by_label("Compare").is_some(), "the form offers Compare");
+    let dir = std::env::temp_dir().join(format!("dexsheets-issued-ui-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let csv = dir.join("Rev B.csv");
+    std::fs::write(&csv, "Tag,Size\nP-1,150\nP-9,2\"\n").unwrap();
+    let r = h
+        .state_mut()
+        .run(
+            "review.changesSinceIssue",
+            json!({"baseline": csv.to_str().unwrap(), "key": "Tag", "baselineLabel": "Rev B", "baselineTime": "4 Dec 2026 14:30", "delta": true}),
+        )
+        .unwrap();
+    h.run_steps(2);
+    assert_eq!((r["counts"]["added"].as_u64(), r["counts"]["removed"].as_u64(), r["counts"]["changedCells"].as_u64()), (Some(1), Some(1), Some(1)));
+    assert!(r["delta"]["header"].as_str().is_some_and(|t| t.contains("Rev B") && t.contains("4 Dec 2026 14:30")), "{r}");
+    assert!(h.state().collab.tools.issued.result().is_some(), "the result window has the comparison");
+    assert!(h.query_by_label_contains("Added").is_some(), "the result window names its lists");
     let _ = std::fs::remove_dir_all(&dir);
 }

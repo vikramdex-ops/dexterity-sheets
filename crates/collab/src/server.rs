@@ -31,8 +31,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::patch::{self, CellData, WbPatch};
 use crate::proto::{
-    self, Access, BookInfo, Change, ClientMsg, Conflict, DeviceInfo, DeviceStatus, FileSource, LastEdit, Logged, Notice, Peer, ProfileInfo, Role,
-    Rule, ServerMsg, TemplateInfo, UpdateInfo, UserInfo, VersionInfo,
+    self, Access, BookInfo, Change, ClientMsg, Conflict, DeviceInfo, DeviceStatus, FileSource, Issued, LastEdit, Logged, Notice, Peer, ProfileInfo,
+    Role, Rule, ServerMsg, TemplateInfo, UpdateInfo, UserInfo, VersionInfo,
 };
 use crate::proto::{Assignment, PersonInfo};
 use crate::tasks::{self, MentionRecord};
@@ -806,6 +806,7 @@ fn book_of(m: &ClientMsg) -> Option<String> {
         | ClientMsg::History { book, .. }
         | ClientMsg::Versions { book }
         | ClientMsg::SaveVersion { book, .. }
+        | ClientMsg::MarkIssued { book, .. }
         | ClientMsg::GetVersion { book, .. }
         | ClientMsg::RestoreVersion { book, .. }
         | ClientMsg::Assign { book, .. }
@@ -1525,7 +1526,7 @@ impl State {
         let now = now_ms();
         let mut kept: HashSet<(bool, i64)> = HashSet::new();
         // Newest first: the newest of each day (or week) is the one kept.
-        for v in self.versions(id).into_iter().filter(|v| v.label == "automatic") {
+        for v in self.versions(id).into_iter().filter(|v| v.label == "automatic" && v.issued.is_none()) {
             let age = now - v.time;
             if age < 14 * DAY_MS {
                 continue;
@@ -1626,13 +1627,24 @@ impl State {
     }
 
     fn save_version(&mut self, id: &str, user: &str, label: &str) -> Result<VersionInfo> {
+        self.save_version_as(id, user, label, None)
+    }
+
+    /// Keeps a version, flagged as issued when `issued` is given.
+    fn save_version_as(&mut self, id: &str, user: &str, label: &str, issued: Option<Issued>) -> Result<VersionInfo> {
         self.snapshot(id)?;
         let dir = self.book_dir(id).join("versions");
         fs::create_dir_all(&dir)?;
         let b = self.books.get_mut(id).ok_or_else(|| Error::Denied("no such workbook".into()))?;
         let time = now_ms();
         b.last_version = time;
-        let clean: String = label.chars().map(|c| if c.is_alphanumeric() || c == ' ' || c == '-' { c } else { '_' }).take(60).collect();
+        // An issue label is read by people and printed in client exports ("Rev B · IFC · 4 Dec"):
+        // it keeps its punctuation. Other labels keep the plainer clean-up they always had.
+        let clean: String = if issued.is_some() {
+            label.chars().filter(|c| !c.is_control()).take(80).collect()
+        } else {
+            label.chars().map(|c| if c.is_alphanumeric() || c == ' ' || c == '-' { c } else { '_' }).take(60).collect()
+        };
         // The id is a file name: a Windows account (`DOMAIN\user`)
         // would put a folder separator in it (os error 3 on every Save). Only the characters
         // `version_path` accepts.
@@ -1646,6 +1658,7 @@ impl State {
             user: user.to_string(),
             label: clean.trim().to_string(),
             size: b.snapshot.len() as u64,
+            issued,
         };
         write_atomic(&dir.join(format!("{vid}.json")), &serde_json::to_vec(&info)?)?;
         Ok(info)
@@ -1944,6 +1957,22 @@ impl State {
                 self.load_book(&book)?;
                 let v = self.save_version(&book, &user, &label)?;
                 log::info!("{user} saved a version of {book} at edit {}", v.seq);
+                let versions = self.versions(&book);
+                self.reply(conn, &ServerMsg::Versions { book, versions });
+            }
+            ClientMsg::MarkIssued { book, label } => {
+                self.require(&user, role, &book, true)?;
+                if !role.can_edit() {
+                    return Err(Error::Denied("view-only accounts can't mark a version as issued".into()));
+                }
+                if label.trim().is_empty() {
+                    return Err(Error::Denied("give the issue a label, for example Rev B · IFC · 4 Dec".into()));
+                }
+                self.load_book(&book)?;
+                let who = Issued { by: user.clone(), display: display.clone(), time: now_ms() };
+                // The label is kept as typed (the file-name clean-up in `save_version_as` is for the id).
+                let v = self.save_version_as(&book, &user, &label, Some(who))?;
+                log::info!("{user} marked {book} as issued at edit {}: {}", v.seq, v.label);
                 let versions = self.versions(&book);
                 self.reply(conn, &ServerMsg::Versions { book, versions });
             }
@@ -3367,7 +3396,15 @@ mod housekeeping_tests {
         let midday = |age_days: i64| (now / DAY_MS - age_days) * DAY_MS + DAY_MS / 2;
         let midweek = |age_days: i64| ((now - age_days * DAY_MS) / (7 * DAY_MS)) * 7 * DAY_MS + 7 * DAY_MS / 2;
         let add = |n: usize, at: i64, hour: i64, label: &str| {
-            let v = VersionInfo { id: format!("v{n}"), seq: 1, time: at - hour * 3_600_000, user: "auto".into(), label: label.into(), size: 1 };
+            let v = VersionInfo {
+                id: format!("v{n}"),
+                seq: 1,
+                time: at - hour * 3_600_000,
+                user: "auto".into(),
+                label: label.into(),
+                size: 1,
+                issued: None,
+            };
             fs::write(vdir.join(format!("v{n}.json")), serde_json::to_vec(&v).expect("json")).expect("w");
             fs::write(vdir.join(format!("v{n}.xlsx")), b"x").expect("w");
         };
