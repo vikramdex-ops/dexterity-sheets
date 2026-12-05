@@ -1,4 +1,5 @@
-//! Dexterity Sheets: the regional settings decide what a text file leaves open.
+//! Dexterity Sheets: the regional settings decide what a text file leaves open, and saved text
+//! files carry a UTF-8 byte order mark ([`with_bom`]).
 //!
 //! Official GridCraft reads each column's own evidence for the order of day and month
 //! (`31/05/2026` can only be day first), which Dexterity Sheets keeps. Where a column gives no
@@ -29,6 +30,20 @@ pub(super) fn ambiguous_order() -> &'static str {
 pub(super) fn date_format(with_time: bool) -> &'static str {
     let (id, en_us) = if with_time { (22, "m/d/yyyy h:mm") } else { (14, "m/d/yyyy") };
     locale().builtin(id).unwrap_or(en_us)
+}
+
+/// A saved text file (CSV, and tab-separated text) as UTF-8 with a byte order mark, as Excel's
+/// "CSV UTF-8": without the mark Excel reads the file in the system code page and `₹`, `°`, `±`,
+/// `Ø` come out garbled. The mark goes before everything else, a `sep=` line included (reading
+/// drops it first); an empty sheet stays an empty file.
+pub(super) fn with_bom(text: Vec<u8>) -> Vec<u8> {
+    if text.is_empty() {
+        return text;
+    }
+    let mut out = Vec::with_capacity(text.len() + 3);
+    out.extend_from_slice("\u{FEFF}".as_bytes());
+    out.extend(text);
+    out
 }
 
 #[cfg(test)]

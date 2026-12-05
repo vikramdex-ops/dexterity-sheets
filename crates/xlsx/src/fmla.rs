@@ -360,6 +360,7 @@ mod tests {
                 filter: vec![],
                 table_type: None,
                 connection_id: None,
+                query_table: None,
             });
         }
         let f = Formula::new("VLOOKUP(\"Tee eq\",MTO,4,FALSE)+ROWS(mto)+SUM(MTO[Qty])+Other");
@@ -387,7 +388,15 @@ mod tests {
             sh.set_value(CellRef::new(1, c as u32), Value::text(*v));
         }
         sh.set_value(CellRef::new(1, 3), Value::Number(12.0));
-        let col = |n: &str| TableColumn { name: n.into(), totals: TotalsFn::None, totals_label: None, formula: None, unique_name: None, xml: None };
+        let col = |n: &str| TableColumn {
+            name: n.into(),
+            totals: TotalsFn::None,
+            totals_label: None,
+            formula: None,
+            unique_name: None,
+            xml: None,
+            query_field_id: None,
+        };
         sh.tables.push(gridcraft_model::Table {
             id: 1,
             name: "MTO".into(),
@@ -404,6 +413,7 @@ mod tests {
             filter: vec![],
             table_type: None,
             connection_id: None,
+            query_table: None,
         });
         let mut cell = Cell::formula(Formula::new("VLOOKUP(\"Tee eq\",MTO,4,FALSE)"));
         cell.value = Value::Number(12.0);

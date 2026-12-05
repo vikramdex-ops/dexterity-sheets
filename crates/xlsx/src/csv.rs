@@ -429,21 +429,10 @@ pub fn read_csv_with_report(bytes: &[u8], opts: &CsvOptions) -> Result<(Workbook
 /// field or line end that takes it past the cap (a field is measured before it is written), with
 /// [`IoError::TooLarge`]; accepted exports keep every field in its place.
 pub fn write_csv(sheet: &Sheet, delimiter: u8, cell_text: impl FnMut(CellRef) -> String) -> Result<Vec<u8>, IoError> {
-    write_csv_text(sheet, delimiter, MAX_CSV_BYTES, true, cell_text)
+    write_csv_limited(sheet, delimiter, MAX_CSV_BYTES, cell_text).map(dex::with_bom)
 }
 
 /// [`write_csv`] with the output cap `limit` (bytes) given, and no byte order mark.
-pub fn write_csv_limited(sheet: &Sheet, delimiter: u8, limit: usize, cell_text: impl FnMut(CellRef) -> String) -> Result<Vec<u8>, IoError> {
-    write_csv_text(sheet, delimiter, limit, false, cell_text)
-}
-
-<<<<<<< Dexterity Sheets
-fn write_csv_text(sheet: &Sheet, delimiter: u8, limit: usize, bom: bool, mut cell_text: impl FnMut(CellRef) -> String) -> Result<Vec<u8>, IoError> {
-||||||| before
-/// [`write_csv`] with the output cap `limit` (bytes) given.
-pub fn write_csv_limited(sheet: &Sheet, delimiter: u8, limit: usize, mut cell_text: impl FnMut(CellRef) -> String) -> Result<Vec<u8>, IoError> {
-=======
-/// [`write_csv`] with the output cap `limit` (bytes) given.
 pub fn write_csv_limited(sheet: &Sheet, delimiter: u8, limit: usize, cell_text: impl FnMut(CellRef) -> String) -> Result<Vec<u8>, IoError> {
     write_delimited(sheet, delimiter, limit, true, cell_text)
 }
@@ -452,7 +441,7 @@ pub fn write_csv_limited(sheet: &Sheet, delimiter: u8, limit: usize, cell_text: 
 /// read with tabs given, never by detection, so a first cell like `sep=;` stays data without the
 /// `sep=` line a CSV needs: that line would come back as an extra row.
 pub fn write_tsv(sheet: &Sheet, cell_text: impl FnMut(CellRef) -> String) -> Result<Vec<u8>, IoError> {
-    write_delimited(sheet, b'\t', MAX_CSV_BYTES, false, cell_text)
+    write_delimited(sheet, b'\t', MAX_CSV_BYTES, false, cell_text).map(dex::with_bom)
 }
 
 /// [`write_csv_limited`], and with `sep_guard` a first row that reads as a `sep=` line gets one.
@@ -463,10 +452,9 @@ fn write_delimited(
     sep_guard: bool,
     mut cell_text: impl FnMut(CellRef) -> String,
 ) -> Result<Vec<u8>, IoError> {
->>>>>>> official GridCraft
     let delim = if delimiter == 0 { ',' } else { delimiter as char };
+    let mut out = String::new();
     let Some(r) = sheet.used_range() else { return Ok(Vec::new()) };
-    let mut out = String::from(if bom { "\u{FEFF}" } else { "" });
     let too_large =
         |what: String| IoError::TooLarge(format!("the CSV would be {what}, over the limit of {} MiB; export a smaller range", limit >> 20));
     // Every row has a delimiter between its fields and a CRLF, whatever the cells hold: a lower

@@ -532,12 +532,12 @@ fn csv_open_honours_a_sep_line_and_saves_a_file_that_reopens_in_columns() {
     let text = |a: &str| sh.value(CellRef::parse(a).unwrap()).as_text().map(str::to_string);
     assert_eq!((text("A1"), text("B1"), text("B2")), (Some("Part".into()), Some("Note".into()), Some("a,b".into())));
     let saved = save_bytes(&wb, "parts.csv").unwrap();
-    assert_eq!(String::from_utf8(saved.clone()).unwrap(), "Part,Note\r\n1,\"a,b\"\r\n");
+    assert_eq!(String::from_utf8(saved.clone()).unwrap(), "\u{FEFF}Part,Note\r\n1,\"a,b\"\r\n");
     let (again, _) = open_bytes("parts.csv", &saved).unwrap();
     assert_eq!(again.sheet(0).unwrap().value(CellRef::parse("B2").unwrap()).as_text(), Some("a,b"));
     // `sep=;` keeps its semicolons, as a semicolon file does.
     let (semi, _) = open_bytes("semi.csv", b"sep=;\r\na;b\r\n").unwrap();
-    assert_eq!(save_bytes(&semi, "semi.csv").unwrap(), b"a;b\r\n");
+    assert_eq!(save_bytes(&semi, "semi.csv").unwrap(), b"\xEF\xBB\xBFa;b\r\n");
     let (txt, _) = open_bytes("list.txt", b"sep=|\r\na\tb\r\n").unwrap();
     assert_eq!(txt.sheet(0).unwrap().value(CellRef::new(0, 0)).as_text(), Some("sep=|"));
 }
@@ -554,12 +554,12 @@ fn csv_save_names_its_delimiter_when_reopening_would_pick_another() {
     // which detection alone would read as comma-separated.
     let (wb, _) = open_bytes("tie.csv", b"sep=;\r\n\"a,b\";x\r\n").unwrap();
     let saved = save_bytes(&wb, "tie.csv").unwrap();
-    assert_eq!(saved, b"sep=;\r\na,b;x\r\n");
+    assert_eq!(saved, b"\xEF\xBB\xBFsep=;\r\na,b;x\r\n");
     assert_eq!(cells(&open_bytes("tie.csv", &saved).unwrap().0), [Some("a,b".into()), Some("x".into())]);
     // `|` is saved as commas; semicolons in the values would make detection pick `;`.
     let (wb, _) = open_bytes("pipe.csv", b"sep=|\r\na;b;c|d;e;f\r\n").unwrap();
     let saved = save_bytes(&wb, "pipe.csv").unwrap();
-    assert_eq!(saved, b"sep=,\r\na;b;c,d;e;f\r\n");
+    assert_eq!(saved, b"\xEF\xBB\xBFsep=,\r\na;b;c,d;e;f\r\n");
     assert_eq!(cells(&open_bytes("pipe.csv", &saved).unwrap().0), [Some("a;b;c".into()), Some("d;e;f".into())]);
 }
 
@@ -570,13 +570,13 @@ fn tsv_save_writes_no_sep_line_and_reopens_in_place() {
     sh.set_value(CellRef::new(0, 0), gridcraft_core::Value::text("sep=;"));
     sh.set_value(CellRef::new(1, 0), gridcraft_core::Value::text("x"));
     let saved = save_bytes(&wb, "list.tsv").unwrap();
-    assert_eq!(saved, b"sep=;\r\nx\r\n");
+    assert_eq!(saved, b"\xEF\xBB\xBFsep=;\r\nx\r\n");
     let (again, _) = open_bytes("list.tsv", &saved).unwrap();
     let text = |r: u32| again.sheet(0).unwrap().value(CellRef::new(r, 0)).as_text().map(str::to_string);
     assert_eq!((text(0), text(1)), (Some("sep=;".into()), Some("x".into())));
     // Saved as CSV, the same sheet keeps its protective line, which reading drops again.
     let csv = save_bytes(&wb, "list.csv").unwrap();
-    assert_eq!(csv, b"sep=,\r\nsep=;\r\nx\r\n");
+    assert_eq!(csv, b"\xEF\xBB\xBFsep=,\r\nsep=;\r\nx\r\n");
     let (again, _) = open_bytes("list.csv", &csv).unwrap();
     assert_eq!(again.sheet(0).unwrap().value(CellRef::new(0, 0)).as_text(), Some("sep=;"));
 }

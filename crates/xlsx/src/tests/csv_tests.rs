@@ -507,7 +507,7 @@ fn a_named_delimiter_is_kept_only_if_it_would_be_detected_again() {
     assert_eq!(texts(&wb), ["a", "b,c", "1", "2,3"]);
     assert_eq!(wb.csv_delimiter, None);
     let saved = save(&wb);
-    assert_eq!(saved, b"a,\"b,c\"\r\n1,\"2,3\"\r\n");
+    assert_eq!(saved, b"\xEF\xBB\xBFa,\"b,c\"\r\n1,\"2,3\"\r\n");
     assert_eq!(texts(&read_csv(&saved, &opts).unwrap()), ["a", "b,c", "1", "2,3"]);
     // `;` named and detected again: kept.
     assert_eq!(read_csv(b"sep=;\na;b\n1;2\n", &opts).unwrap().csv_delimiter, Some(b';'));
@@ -536,12 +536,12 @@ fn a_first_row_like_a_sep_line_survives_a_save() {
     sheet.set_value(CellRef::new(0, 0), Value::text("sep=;"));
     sheet.set_value(CellRef::new(1, 0), Value::text("value"));
     let saved = write_csv(&sheet, b',', |c| sheet.value(c).as_text().unwrap_or("").to_string()).unwrap();
-    assert_eq!(saved, b"sep=,\r\nsep=;\r\nvalue\r\n");
+    assert_eq!(saved, b"\xEF\xBB\xBFsep=,\r\nsep=;\r\nvalue\r\n");
     assert_eq!(texts(&read_csv(&saved, &opts).unwrap()), ["sep=;", "", "value", ""]);
     // Other first rows are written as before.
     let mut plain = Sheet::new("Sheet1");
     plain.set_value(CellRef::new(0, 0), Value::text("separator"));
-    assert_eq!(write_csv(&plain, b',', |c| plain.value(c).as_text().unwrap_or("").to_string()).unwrap(), b"separator\r\n");
+    assert_eq!(write_csv(&plain, b',', |c| plain.value(c).as_text().unwrap_or("").to_string()).unwrap(), b"\xEF\xBB\xBFseparator\r\n");
 }
 
 #[test]

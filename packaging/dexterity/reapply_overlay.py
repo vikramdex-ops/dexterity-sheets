@@ -533,6 +533,33 @@ replace(
     required=False,
 )
 
+
+# Saved text files (CSV, tab-separated) carry a UTF-8 byte order mark, as Excel's "CSV UTF-8"
+# (crates/xlsx/src/csv/dex.rs `with_bom`). `write_csv_limited` stays without it (upstream's tests
+# and callers measure exact sizes with it). Since GridCraft 0.20 (`sep=` lines) the mark is added
+# around upstream's writer instead of inside it.
+replace(
+    CSV,
+    "    write_csv_limited(sheet, delimiter, MAX_CSV_BYTES, cell_text)\n",
+    "    write_csv_limited(sheet, delimiter, MAX_CSV_BYTES, cell_text).map(dex::with_bom)\n",
+)
+replace(
+    CSV,
+    "    write_delimited(sheet, b'\\t', MAX_CSV_BYTES, false, cell_text)\n",
+    "    write_delimited(sheet, b'\\t', MAX_CSV_BYTES, false, cell_text).map(dex::with_bom)\n",
+)
+# Upstream's tests of the `sep=` line, with the byte order mark Dexterity's saved text starts with.
+csv_tests = "crates/xlsx/src/tests/csv_tests.rs"
+s = read(csv_tests)
+for old, new in [
+    ('assert_eq!(saved, b"sep=,\\r\\nsep=;\\r\\nvalue\\r\\n");', 'assert_eq!(saved, b"\\xEF\\xBB\\xBFsep=,\\r\\nsep=;\\r\\nvalue\\r\\n");'),
+    ('.unwrap(), b"separator\\r\\n");', '.unwrap(), b"\\xEF\\xBB\\xBFseparator\\r\\n");'),
+    ('assert_eq!(saved, b"a,\\"b,c\\"\\r\\n1,\\"2,3\\"\\r\\n");', 'assert_eq!(saved, b"\\xEF\\xBB\\xBFa,\\"b,c\\"\\r\\n1,\\"2,3\\"\\r\\n");'),
+]:
+    if new not in s and old in s:
+        s = s.replace(old, new, 1)
+write(csv_tests, s)
+
 # ---- Built-in number format ids: upstream's test of its table follows Dexterity's rule ---------
 # (only locale-independent ids are written as ids; tables.rs itself is listed in UPSTREAM.md).
 TABLES = "crates/xlsx/src/tables.rs"
@@ -831,6 +858,13 @@ replace(
     '    s.execute("range.setValues", json!({"range": "A3", "values": [["5/4/2026"]]})).unwrap();\n',
     required=False,
 )
+# File › Save As says that a password is refused (the refusal itself is in `save`, cmd/file.rs).
+insert(
+    f"{E}/cmd/file.rs",
+    "a non-empty `password` is refused (saving encrypted files is not supported)",
+    "or .pdf: a PDF of the active sheet)",
+    "; a non-empty `password` is refused (saving encrypted files is not supported)",
+)
 io_tests = f"{E}/io/tests.rs" if os.path.exists(os.path.join(ROOT, E, "io", "tests.rs")) else f"{E}/io.rs"
 s = read(io_tests)
 s = re.sub(r'#\[cfg\(not\(target_arch = "wasm32"\)\)\]\n(#\[test\]\n[^\n]*\n(?:[^\n]*\n){0,12}?[^\n]*std::os::unix::fs::symlink)', r"// Unix symlinks; the test doesn't compile on Windows.\n#[cfg(unix)]\n\1", s, count=1)
@@ -848,6 +882,13 @@ pairs = [
     ('format!("124412140710{separator}', 'format!("\\u{FEFF}124412140710{separator}'),
     ('format!("124412140710{s}', 'format!("\\u{FEFF}124412140710{s}'),
     ('assert_eq!(output, format!("{}\\r\\n", expected.join(sep)));', 'assert_eq!(output, format!("\\u{FEFF}{}\\r\\n", expected.join(sep)));'),
+    # GridCraft 0.20's `sep=` line tests (the mark goes before the line; reading drops both).
+    ('assert_eq!(String::from_utf8(saved.clone()).unwrap(), "Part,Note\\r\\n', 'assert_eq!(String::from_utf8(saved.clone()).unwrap(), "\\u{FEFF}Part,Note\\r\\n'),
+    ('assert_eq!(save_bytes(&semi, "semi.csv").unwrap(), b"a;b\\r\\n");', 'assert_eq!(save_bytes(&semi, "semi.csv").unwrap(), b"\\xEF\\xBB\\xBFa;b\\r\\n");'),
+    ('assert_eq!(saved, b"sep=;\\r\\na,b;x\\r\\n");', 'assert_eq!(saved, b"\\xEF\\xBB\\xBFsep=;\\r\\na,b;x\\r\\n");'),
+    ('assert_eq!(saved, b"sep=,\\r\\na;b;c,d;e;f\\r\\n");', 'assert_eq!(saved, b"\\xEF\\xBB\\xBFsep=,\\r\\na;b;c,d;e;f\\r\\n");'),
+    ('assert_eq!(saved, b"sep=;\\r\\nx\\r\\n");', 'assert_eq!(saved, b"\\xEF\\xBB\\xBFsep=;\\r\\nx\\r\\n");'),
+    ('assert_eq!(csv, b"sep=,\\r\\nsep=;\\r\\nx\\r\\n");', 'assert_eq!(csv, b"\\xEF\\xBB\\xBFsep=,\\r\\nsep=;\\r\\nx\\r\\n");'),
 ]
 for old, new in pairs:
     if new not in s and old in s:
