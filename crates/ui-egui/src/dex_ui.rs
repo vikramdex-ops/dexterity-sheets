@@ -32,6 +32,7 @@ pub mod issued;
 pub mod mention;
 pub mod moved;
 pub mod people;
+pub mod project;
 pub mod recovery;
 pub mod releases;
 pub mod share;
@@ -122,6 +123,7 @@ pub fn run_command(app: &mut SheetApp, id: &str, p: &Json) -> Option<Result<Json
         "data.keyedCompare" => return crosscheck::run_command(app, p),
         "versions.markIssued" | "versions.issued" | "review.changesSinceIssue" => return issued::run_command(app, id, p),
         "review.whatMoved" => return moved::run_command(app, id, p),
+        "workbook.project" | "workbook.setProject" | "workbook.booksForProject" => return project::run_command(app, id, p),
         "review.compareFiles" | "data.qualityCheck" | "formulas.diagnostics" | "formulas.explainError" => return tools::run_command(app, id, p),
         "help.whatsNew" | "help.reportProblem" | "help.rollBack" | "help.updateChannel" => return releases::run_command(app, id, p),
         // The panes these open are UI state the ribbon buttons set; from the command search, a

@@ -16,8 +16,10 @@ use crate::outline;
 
 mod compare;
 mod diagnostics;
+pub mod docprops;
 pub mod issued;
 pub mod keyed;
+pub mod project;
 mod quality;
 pub mod tracker;
 
@@ -266,6 +268,7 @@ pub fn specs() -> Vec<CommandSpec> {
     v.extend(keyed::specs());
     v.extend(quality::specs());
     v.extend(tracker::specs());
+    v.extend(project::specs());
     v
 }
 

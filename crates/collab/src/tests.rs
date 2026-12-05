@@ -13,6 +13,7 @@ use crate::proto::{BookInfo, ClientMsg, ServerMsg};
 use crate::sync::{self, SharedDoc};
 
 mod moved;
+mod project;
 mod tracker;
 mod watch;
 
@@ -95,6 +96,7 @@ fn book() -> BookInfo {
         source: None,
         access: Default::default(),
         permission: String::new(),
+        project: String::new(),
     }
 }
 

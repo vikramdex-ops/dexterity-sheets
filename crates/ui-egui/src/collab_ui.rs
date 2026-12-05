@@ -95,6 +95,8 @@ pub struct Collab {
     pub tracker: crate::dex_ui::tracker::TrackerUi,
     /// The template library (`dex_ui::templates`).
     pub templates: crate::dex_ui::templates::Templates,
+    /// The project tag and the server's list of workbooks by project (`dex_ui::project`).
+    pub project: crate::dex_ui::project::ProjectUi,
     /// Automation rules of the shared workbook (`dex_ui::automation`).
     pub automation: crate::dex_ui::automation::Automation,
     /// Highlight Row/Column's remembered setting (`dex_ui::highlight`).
@@ -599,6 +601,7 @@ fn message(app: &mut SheetApp, m: ServerMsg) {
     match m {
         ServerMsg::Books { books } => {
             app.collab.books = books;
+            crate::dex_ui::project::on_books(app);
             if let Some(uid) = app.collab.share_after_sign_in.take()
                 && let Err(e) = share_doc(app, uid, None)
             {
@@ -805,6 +808,7 @@ fn message(app: &mut SheetApp, m: ServerMsg) {
         },
         ServerMsg::Notice { notice } => crate::dex_ui::share::notice(app, notice),
         ServerMsg::Templates { templates } => crate::dex_ui::templates::on_list(app, templates),
+        ServerMsg::ProjectBooks { project, books } => crate::dex_ui::project::on_project_books(app, project, books),
         ServerMsg::People { people } => crate::dex_ui::people::on_people(app, people),
         ServerMsg::Assigned { items } => crate::dex_ui::people::on_assigned(app, items),
         ServerMsg::Digest { enabled, time } => {

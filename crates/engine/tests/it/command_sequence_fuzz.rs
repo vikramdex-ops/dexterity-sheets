@@ -81,6 +81,8 @@ const EXCLUDED: &[(&str, &str)] = &[
     ("formulas.diagnostics", DEX),
     ("review.compareFiles", DEX),
     ("data.qualityCheck", DEX),
+    ("workbook.setProject", DEX),
+    ("workbook.project", DEX),
     ("help.whatsNew", DEX),
     ("help.reportProblem", DEX),
     ("help.rollBack", DEX),

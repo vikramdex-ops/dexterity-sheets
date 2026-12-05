@@ -65,6 +65,9 @@ on its own, as their Windows account: nobody creates an account or types a passw
   the baseline follow the last row), whose header states the baseline's label and time, for the client
   export. Commands: `versions.markIssued`, `versions.issued`, `review.changesSinceIssue`,
   `review.changesSinceIssueSheet`.
+- **Projects.** A workbook can carry a project (job number, File › Info). The server keeps it in
+  the shared workbook's metadata and can list the shared workbooks of one project; a change of the
+  tag is recorded in the Edit History as a change to the whole workbook (the last one saved wins).
 - **Undo is yours.** Undo takes back your own edits, never someone else's.
 - **The status bar says where your edits are.** *Shared · saved on the server* only once the server has
   written every edit of yours to its disk; *saving N edit(s)* while they are on their way; *Offline · N
