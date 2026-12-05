@@ -16,6 +16,7 @@ use crate::outline;
 
 mod compare;
 mod diagnostics;
+pub mod issued;
 pub mod keyed;
 mod quality;
 
@@ -247,6 +248,7 @@ pub fn specs() -> Vec<CommandSpec> {
     ];
     v.extend(compare::specs());
     v.extend(diagnostics::specs());
+    v.extend(issued::specs());
     v.extend(keyed::specs());
     v.extend(quality::specs());
     v

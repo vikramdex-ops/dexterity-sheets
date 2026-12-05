@@ -23,6 +23,18 @@ on its own, as their Windows account: nobody creates an account or types a passw
 - **Versions.** The server keeps a version every hour while a workbook is being edited, whenever
   someone presses Save, on request (Review › Versions › Keep version), and before any restore.
   Any version can be opened as a separate copy or restored for everyone.
+- **Issued versions.** Review › Versions › Mark as issued… keeps the workbook as it is now with a label
+  such as *Rev B · IFC · 4 Dec*. The server records who marked it and when, and the Versions pane shows
+  it to everyone; view-only accounts cannot mark one, and an automatic clean-up never removes it.
+  Review › Changes Since Issue compares the sheet with an issued version (the newest unless you pick
+  another) on a key column and lists the rows added, removed and changed with Go to cell. A workbook
+  that is not shared is compared with a saved file instead. The comparison runs on your PC against a
+  copy fetched from the server; nothing is locked. A key that changed shows as one removed and one added
+  row with a "possibly renamed" hint when every other column matches, never as a change. *Also write a
+  copy with a Δ column* makes a sheet copy marked New, Changed: <columns> or Deleted (rows removed since
+  the baseline follow the last row), whose header states the baseline's label and time, for the client
+  export. Commands: `versions.markIssued`, `versions.issued`, `review.changesSinceIssue`,
+  `review.changesSinceIssueSheet`.
 - **Undo is yours.** Undo takes back your own edits, never someone else's.
 - **The status bar says where your edits are.** *Shared · saved on the server* only once the server has
   written every edit of yours to its disk; *saving N edit(s)* while they are on their way; *Offline · N

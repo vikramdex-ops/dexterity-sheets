@@ -386,11 +386,11 @@ pub fn keyed_diff(left: &Table, right: &Table, opts: &Options) -> std::result::R
 // ---------------------------------------------------------------- loading a side
 
 /// Where one side comes from.
-struct Source {
+pub(super) struct Source {
     /// A file path, or `None` for the open workbook.
-    file: Option<String>,
-    sheet: Option<String>,
-    range: Option<RangeRef>,
+    pub(super) file: Option<String>,
+    pub(super) sheet: Option<String>,
+    pub(super) range: Option<RangeRef>,
 }
 
 const FILE_EXTENSIONS: [&str; 8] = ["csv", "tsv", "txt", "xlsx", "xlsm", "xltx", "xltm", "xls"];
@@ -400,7 +400,7 @@ fn looks_like_file(t: &str) -> bool {
     ext.is_some_and(|e| FILE_EXTENSIONS.contains(&e.as_str())) && !t.contains('!')
 }
 
-fn parse_source(v: Option<&Json>, side: &str) -> Result<Source> {
+pub(super) fn parse_source(v: Option<&Json>, side: &str) -> Result<Source> {
     let missing =
         || bad(ID, format!("`{side}` is missing: pass a range of the open workbook (Sheet1!A1:F200), a file path, or {{file?, sheet?, range?}}"));
     let v = v.filter(|v| !v.is_null()).ok_or_else(missing)?;
@@ -443,16 +443,16 @@ fn cell_text(v: Value) -> String {
     }
 }
 
-struct Loaded {
-    table: Table,
+pub(super) struct Loaded {
+    pub(super) table: Table,
     /// The side is a range of the open workbook, so its cells can be gone to.
-    in_workbook: bool,
-    range: String,
-    header_row: u32,
-    first_col: u32,
+    pub(super) in_workbook: bool,
+    pub(super) range: String,
+    pub(super) header_row: u32,
+    pub(super) first_col: u32,
 }
 
-fn load_side(s: &Session, src: &Source, side: &str, header_row: Option<u32>) -> Result<Loaded> {
+pub(super) fn load_side(s: &Session, src: &Source, side: &str, header_row: Option<u32>) -> Result<Loaded> {
     let (wb, label, in_workbook): (Arc<gridcraft_model::Workbook>, String, bool) = match &src.file {
         None => {
             let d = s.doc()?;
@@ -555,13 +555,13 @@ fn parse_map(v: &Json) -> Result<Vec<(String, Option<String>)>> {
 
 /// The key, map and header rows a call asks for, with the saved map of its `reportType` filling
 /// in what the call leaves out.
-struct Request {
-    opts: Options,
-    header_left: Option<u32>,
-    header_right: Option<u32>,
+pub(super) struct Request {
+    pub(super) opts: Options,
+    pub(super) header_left: Option<u32>,
+    pub(super) header_right: Option<u32>,
 }
 
-fn request(s: &Session, p: &Json) -> Result<Request> {
+pub(super) fn request(s: &Session, p: &Json) -> Result<Request> {
     let saved = match str_param(p, "reportType").map(str::trim).filter(|t| !t.is_empty()) {
         Some(t) => Some(
             read_maps(s)
@@ -596,21 +596,21 @@ fn request(s: &Session, p: &Json) -> Result<Request> {
     Ok(Request { opts: Options { key_left, key_right, map, columns }, header_left, header_right })
 }
 
-fn load_both(s: &Session, p: &Json, header: (Option<u32>, Option<u32>)) -> Result<(Loaded, Loaded)> {
+pub(super) fn load_both(s: &Session, p: &Json, header: (Option<u32>, Option<u32>)) -> Result<(Loaded, Loaded)> {
     let (ls, rs) = (parse_source(p.get("left"), "left")?, parse_source(p.get("right"), "right")?);
     Ok((load_side(s, &ls, "left", header.0)?, load_side(s, &rs, "right", header.1)?))
 }
 
-fn cell_ref_text(sheet: &str, row1: u32, col: u32) -> String {
+pub(super) fn cell_ref_text(sheet: &str, row1: u32, col: u32) -> String {
     format!("{}!{}", quote_sheet(sheet), CellRef::new(row1.saturating_sub(1), col).a1())
 }
 
-fn side_json(l: &Loaded) -> Json {
+pub(super) fn side_json(l: &Loaded) -> Json {
     json!({"label": l.table.label, "sheet": l.table.sheet, "range": l.range, "headerRow": l.header_row,
            "rows": l.table.rows.len(), "headers": l.table.headers.iter().map(|h| h.trim()).collect::<Vec<_>>(), "inWorkbook": l.in_workbook})
 }
 
-fn pairing_json(l: &Table, r: &Table, pr: &Pairing) -> (Json, Json) {
+pub(super) fn pairing_json(l: &Table, r: &Table, pr: &Pairing) -> (Json, Json) {
     let h = |t: &Table, i: usize| t.headers.get(i).map(|h| h.trim().to_string()).unwrap_or_default();
     let pairs: Vec<Json> = pr.pairs.iter().map(|(a, b)| json!({"left": h(l, *a), "right": h(r, *b)})).collect();
     let unpaired = json!({"left": pr.unpaired_left.iter().map(|i| h(l, *i)).collect::<Vec<_>>(),
@@ -618,7 +618,7 @@ fn pairing_json(l: &Table, r: &Table, pr: &Pairing) -> (Json, Json) {
     (json!(pairs), unpaired)
 }
 
-fn limit_of(p: &Json) -> Result<usize> {
+pub(super) fn limit_of(p: &Json) -> Result<usize> {
     match p.get("limit") {
         None | Some(Json::Null) => Ok(DEFAULT_LIMIT),
         Some(v) => {

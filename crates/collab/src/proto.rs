@@ -211,6 +211,13 @@ pub enum ClientMsg {
         book: String,
         label: String,
     },
+    /// Keep the workbook as it is now as an issued version (Review ▸ Versions ▸ Mark as issued…),
+    /// with a label such as "Rev B · IFC · 4 Dec". The server records who marked it and when.
+    /// Needs a label and an account that can edit. An older server does not know this message.
+    MarkIssued {
+        book: String,
+        label: String,
+    },
     GetVersion {
         book: String,
         version: String,
@@ -731,6 +738,21 @@ pub struct VersionInfo {
     pub user: String,
     pub label: String,
     pub size: u64,
+    /// Set when someone marked this version as issued. Left out of the record when it is not, and
+    /// read as `None` when absent, so an older server's versions and an older app both still work.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issued: Option<Issued>,
+}
+
+/// Who marked a version as issued, and when.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Issued {
+    /// The person's account (as in `VersionInfo::user`).
+    pub by: String,
+    /// The name to show for them.
+    pub display: String,
+    /// When it was marked, in milliseconds since 1970.
+    pub time: i64,
 }
 
 /// Whether a device may sign in for its person.
