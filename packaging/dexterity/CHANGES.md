@@ -9,6 +9,8 @@ its newest changes); the release notes on GitHub list every one of them with its
 
 ## Unreleased
 
+- Quality Check can now read your own rules tables: Review > Quality Rules checks that a row's Spec, Size and Rating (or any columns you pick) exist together in a table of allowed rows, or that a column equals the table's value for the row's key. A blank cell is reported as not checked, texts are compared exactly, the result shows the table range and when it was read, and a table that cannot be read says why the rule did not run.
+
 ## 1.7.8 · 4 December 2026
 
 - More fixes and improvements from official GridCraft (still GridCraft 0.19.1): 53 changes, the newest below. The release notes on GitHub list them all.

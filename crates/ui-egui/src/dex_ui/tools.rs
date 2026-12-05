@@ -21,6 +21,28 @@ pub struct Tools {
     old: String,
     new: String,
     report: String,
+    /// Quality Check rule editor: the open flag and the table rules being written.
+    pub rules_form: bool,
+    drafts: Vec<RuleDraft>,
+}
+
+/// One table rule being edited. Text boxes hold what the person typed; nothing is checked until Run.
+#[derive(Default, Clone)]
+struct RuleDraft {
+    /// `false`: allowed combination. `true`: lookup must equal.
+    lookup: bool,
+    /// Allowed combination: the tracker columns ticked.
+    columns: Vec<String>,
+    /// Lookup: the tracker key column and the column that must equal the table's value.
+    key: String,
+    column: String,
+    table: String,
+    /// Empty: the active workbook.
+    workbook: String,
+    /// Allowed combination: table headers matching the ticked columns, comma-separated (optional).
+    table_columns: String,
+    table_key: String,
+    table_column: String,
 }
 
 /// Commands whose result opens a window here. Compare Files with neither side named opens its
@@ -38,6 +60,13 @@ pub fn run_command(app: &mut SheetApp, id: &str, p: &Json) -> Option<Result<Json
         app.collab.tools.compare_form = true;
         if app.collab.tools.new.is_empty() {
             app.collab.tools.new = "active".into();
+        }
+        return Some(Ok(Json::Null));
+    }
+    if id == "data.qualityCheck" && p.get("show").and_then(Json::as_bool) == Some(true) {
+        app.collab.tools.rules_form = true;
+        if app.collab.tools.drafts.is_empty() {
+            app.collab.tools.drafts.push(RuleDraft::default());
         }
         return Some(Ok(Json::Null));
     }
@@ -73,6 +102,17 @@ pub fn review_buttons(app: &mut SheetApp, ui: &mut Ui) {
         .clicked()
         {
             app.run_or_alert("data.qualityCheck", json!({}));
+        }
+        if small_button(
+            ui,
+            Icon::Validation,
+            "Quality Rules",
+            "Write Quality Check rules that compare the sheet with a table of allowed values (allowed combinations, lookups)",
+            false,
+        )
+        .clicked()
+        {
+            app.run_or_alert("data.qualityCheck", json!({"show": true}));
         }
     });
     // People on the office server and assignments (dex_ui/people.rs).
@@ -143,6 +183,7 @@ fn text(v: &Json, k: &str) -> String {
 
 pub fn windows(app: &mut SheetApp, ctx: &egui::Context) {
     compare_form(app, ctx);
+    rules_form(app, ctx);
     results(app, ctx);
 }
 
@@ -258,6 +299,7 @@ fn results(app: &mut SheetApp, ctx: &egui::Context) {
         if let Some(path) = r.get("report").and_then(Json::as_str) {
             ui.label(format!("Report written to {path}"));
         }
+        rule_table_notes(ui, &r);
         let rows: Vec<Json> = r.get(rows_key).and_then(Json::as_array).cloned().unwrap_or_default();
         let hidden = app.collab.tools.hidden.clone();
         let rows: Vec<&Json> = rows.iter().filter(|x| !hidden.contains(&text(x, kind_key))).collect();
@@ -335,5 +377,223 @@ fn explain(app: &mut SheetApp, ui: &mut Ui, r: &Json) {
         for i in items {
             ui.label(format!("- {i}"));
         }
+    }
+}
+
+/// The header texts of the active sheet's first non-empty row (the tracker's columns).
+fn tracker_headers(app: &SheetApp) -> Vec<String> {
+    let Some(sh) = app.session.active().and_then(|d| d.wb.active()) else { return Vec::new() };
+    let Some(used) = sh.cells.used_range() else { return Vec::new() };
+    let Some(row) = sh.cells.iter_range(used).find(|(_, c)| !c.value.scalar().display().trim().is_empty()).map(|(at, _)| at.row) else {
+        return Vec::new();
+    };
+    (used.start.col..=used.end.col)
+        .map(|c| sh.value(gridcraft_engine::core::CellRef::new(row, c)).scalar().display().trim().to_string())
+        .filter(|t| !t.is_empty())
+        .collect()
+}
+
+/// The selection as `Sheet!A1:C400`, ready to be a rule's table.
+fn selection_as_table(app: &SheetApp) -> Option<String> {
+    let doc = app.session.active()?;
+    let sh = doc.wb.active()?;
+    let r = doc.selection.ranges.first()?;
+    Some(format!("{}!{}", gridcraft_engine::formula::quote_sheet(&sh.name), r.a1()))
+}
+
+fn split_list(t: &str) -> Vec<String> {
+    t.split(',').map(str::trim).filter(|x| !x.is_empty()).map(str::to_string).collect()
+}
+
+/// The rule as the engine takes it, or why it is not complete yet.
+fn rule_json(d: &RuleDraft) -> Result<Json, String> {
+    if d.table.trim().is_empty() {
+        return Err("Name the table: a range such as Rules!A1:C400, or a table name".into());
+    }
+    let mut r = if d.lookup {
+        for (v, what) in [
+            (&d.key, "the key column"),
+            (&d.column, "the column to check"),
+            (&d.table_key, "the table's key header"),
+            (&d.table_column, "the table's value header"),
+        ] {
+            if v.trim().is_empty() {
+                return Err(format!("Choose {what}"));
+            }
+        }
+        json!({"check": "lookupEquals", "key": d.key, "column": d.column, "table": d.table.trim(), "tableKey": d.table_key.trim(), "tableColumn": d.table_column.trim()})
+    } else {
+        if d.columns.is_empty() {
+            return Err("Tick the tracker columns to check together".into());
+        }
+        let mut r = json!({"check": "allowedCombination", "columns": d.columns, "table": d.table.trim()});
+        let tc = split_list(&d.table_columns);
+        if !tc.is_empty() {
+            if tc.len() != d.columns.len() {
+                return Err("Table headers must list one header for each ticked column, or be left empty to use the same names".into());
+            }
+            r["tableColumns"] = json!(tc);
+        }
+        r
+    };
+    if !d.workbook.trim().is_empty() {
+        r["tableWorkbook"] = json!(d.workbook.trim());
+    }
+    Ok(r)
+}
+
+fn rules_form(app: &mut SheetApp, ctx: &egui::Context) {
+    if !app.collab.tools.rules_form {
+        return;
+    }
+    let headers = tracker_headers(app);
+    let selection = selection_as_table(app);
+    let books: Vec<String> = app.session.documents().iter().map(|d| d.display_title()).collect();
+    let mut drafts = app.collab.tools.drafts.clone();
+    let mut open = true;
+    let mut remove: Option<usize> = None;
+    let mut add = false;
+    let mut run = false;
+    let problems: Vec<String> = drafts.iter().enumerate().filter_map(|(i, d)| rule_json(d).err().map(|e| format!("Rule {}: {e}", i + 1))).collect();
+    egui::Window::new("Quality Check rules").collapsible(false).open(&mut open).default_width(620.0).show(ctx, |ui| {
+        ui.label("Check the rows of this sheet against a table of allowed values that you keep in a sheet. Texts are compared exactly after trimming; a blank cell is reported as not checked.");
+        if headers.is_empty() {
+            ui.label(RichText::new("This sheet has no header row to pick columns from.").weak());
+        }
+        egui::ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
+            for (i, d) in drafts.iter_mut().enumerate() {
+                ui.separator();
+                ui.horizontal(|ui| {
+                    ui.strong(format!("Rule {}", i + 1));
+                    egui::ComboBox::from_id_salt(("qc_kind", i))
+                        .selected_text(if d.lookup { "Lookup must equal" } else { "Allowed combination" })
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(&mut d.lookup, false, "Allowed combination");
+                            ui.selectable_value(&mut d.lookup, true, "Lookup must equal");
+                        });
+                    if ui.button("Remove").clicked() {
+                        remove = Some(i);
+                    }
+                });
+                if d.lookup {
+                    egui::Grid::new(("qc_lookup", i)).num_columns(2).spacing(vec2(10.0, 4.0)).show(ui, |ui| {
+                        for (label, value) in [("Key column", &mut d.key), ("Column that must equal the table", &mut d.column)] {
+                            ui.label(label);
+                            egui::ComboBox::from_id_salt((label, i)).selected_text(value.as_str()).show_ui(ui, |ui| {
+                                for h in &headers {
+                                    ui.selectable_value(value, h.clone(), h);
+                                }
+                            });
+                            ui.end_row();
+                        }
+                        ui.label("Table: key header");
+                        ui.text_edit_singleline(&mut d.table_key);
+                        ui.end_row();
+                        ui.label("Table: value header");
+                        ui.text_edit_singleline(&mut d.table_column);
+                        ui.end_row();
+                    });
+                } else {
+                    ui.label("Tracker columns checked together:");
+                    ui.horizontal_wrapped(|ui| {
+                        for h in &headers {
+                            let mut on = d.columns.contains(h);
+                            if ui.checkbox(&mut on, h).changed() {
+                                d.columns.retain(|c| c != h);
+                                if on {
+                                    d.columns.push(h.clone());
+                                }
+                            }
+                        }
+                    });
+                    ui.horizontal(|ui| {
+                        ui.label("Table headers (optional, same order):");
+                        ui.add(egui::TextEdit::singleline(&mut d.table_columns).hint_text("empty = the same names").desired_width(260.0));
+                    });
+                }
+                ui.horizontal(|ui| {
+                    ui.label("Table");
+                    ui.add(egui::TextEdit::singleline(&mut d.table).hint_text("Rules!A1:C400 (first row = headers) or a table name").desired_width(320.0));
+                    let pick = ui.add_enabled(selection.is_some(), egui::Button::new("Use selection"));
+                    if pick.on_hover_text("Use the cells selected now as the table, first row as headers").clicked()
+                        && let Some(t) = &selection
+                    {
+                        d.table = t.clone();
+                    }
+                });
+                ui.horizontal(|ui| {
+                    ui.label("In workbook");
+                    egui::ComboBox::from_id_salt(("qc_book", i))
+                        .selected_text(if d.workbook.is_empty() { "This workbook" } else { d.workbook.as_str() })
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(&mut d.workbook, String::new(), "This workbook");
+                            for b in &books {
+                                ui.selectable_value(&mut d.workbook, b.clone(), b);
+                            }
+                        });
+                });
+            }
+        });
+        ui.separator();
+        ui.horizontal(|ui| {
+            if ui.button("Add rule").clicked() {
+                add = true;
+            }
+            let ready = !drafts.is_empty() && problems.is_empty();
+            let go = ui.add_enabled(ready, egui::Button::new("Run Quality Check"));
+            let go = if ready { go } else { go.on_disabled_hover_text(problems.first().cloned().unwrap_or_else(|| "Add a rule first".into())) };
+            if go.clicked() {
+                run = true;
+            }
+        });
+        if let Some(p) = problems.first() {
+            ui.label(RichText::new(p).weak());
+        }
+    });
+    if let Some(i) = remove {
+        drafts.remove(i);
+    }
+    if add {
+        drafts.push(RuleDraft::default());
+    }
+    if run {
+        let rules: Vec<Json> = drafts.iter().filter_map(|d| rule_json(d).ok()).collect();
+        match run_command(app, "data.qualityCheck", &json!({"rules": rules})) {
+            Some(Ok(_)) => open = false,
+            Some(Err(e)) => app.message = Some(("Quality Check".into(), e)),
+            None => {}
+        }
+    }
+    app.collab.tools.drafts = drafts;
+    if !open {
+        app.collab.tools.rules_form = false;
+    }
+}
+
+/// Table-rule lines of a Quality Check result: where each table was read and when, rules that did
+/// not run, and the rows not checked because a cell was blank.
+fn rule_table_notes(ui: &mut Ui, r: &Json) {
+    for t in r.get("ruleTables").and_then(Json::as_array).into_iter().flatten() {
+        let line = if text(t, "status") == "ran" {
+            format!(
+                "{}: table {} read {}; {} finding(s), {} row(s) not checked (blank)",
+                text(t, "check"),
+                text(t, "range"),
+                text(t, "readAt"),
+                text(t, "findings"),
+                text(t, "notChecked")
+            )
+        } else {
+            format!("{}: {}", text(t, "check"), text(t, "reason"))
+        };
+        ui.label(RichText::new(line).weak());
+    }
+    let total = r.get("notCheckedTotal").and_then(Json::as_u64).unwrap_or(0);
+    if total > 0 {
+        ui.collapsing(format!("Not checked: {total} row(s) with a blank cell"), |ui| {
+            for n in r.get("notChecked").and_then(Json::as_array).into_iter().flatten() {
+                ui.label(format!("{}  {}  {}", text(n, "check"), text(n, "cell"), text(n, "message")));
+            }
+        });
     }
 }

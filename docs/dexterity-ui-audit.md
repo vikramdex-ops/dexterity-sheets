@@ -60,3 +60,4 @@ Draw tab's pen strokes, and printing to a real printer.
 | Unhide (sheet) | opens even when no sheet is hidden (Excel greys it out) | harmless: OK with no sheet does nothing |
 | Action Journal | lists commands as their ids and JSON | it is an automation tool for the Automate tab, meant to be copied into scripts |
 | Insert ▸ Screenshot, Equation, WordArt, Object, SmartArt, Signature Line, Timeline | not offered | listed in `docs/dexterity-parity-audit.md` (low priority) |
+| 2026-12-04 addition: Review › Quality Rules (rule editor: allowed combination and lookup rules against a table range, in this or another open workbook) and the table lines in the Quality Check results | not photographed yet; engine behaviour covered by the tests in `crates/engine/src/cmd/dex/quality.rs` | real; Run Quality Check is disabled with the reason shown until each rule is complete; Use selection is disabled when nothing is selected | — |
