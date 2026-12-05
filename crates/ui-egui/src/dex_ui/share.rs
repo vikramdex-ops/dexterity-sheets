@@ -32,6 +32,7 @@ pub const KINDS: &[(&str, &str)] = &[
     ("mention", "I am mentioned in a comment, a note or a cell"),
     ("assigned", "A cell is assigned to me"),
     ("assignmentDone", "Something I assigned is done"),
+    ("watch", "Watched items: someone else changes an item I watch"),
     ("changed", "Others changed a shared spreadsheet while I was away"),
     ("template", "A template I used has a new approved version"),
     ("automation", "An automation rule reports something"),
@@ -222,7 +223,12 @@ pub fn tick(app: &mut SheetApp) {
         let n = std::mem::take(&mut app.collab.share.summary);
         let names: Vec<String> =
             n.iter().filter(|x| !x.name.is_empty()).map(|x| x.name.clone()).collect::<std::collections::BTreeSet<_>>().into_iter().take(3).collect();
-        native(&format!("{} update(s) in shared spreadsheets", n.len()), &[names.join(", ")], "dexterity://notifications");
+        let mut lines = vec![names.join(", ")];
+        let watched = n.iter().filter(|x| x.kind == "watch").count();
+        if watched > 0 {
+            lines.push(format!("{watched} watched item(s) changed"));
+        }
+        native(&format!("{} update(s) in shared spreadsheets", n.len()), &lines, "dexterity://notifications");
     }
 }
 
@@ -263,6 +269,11 @@ pub fn notice(app: &mut SheetApp, n: Notice) {
     native(&title_of(&n), &lines, &launch);
 }
 
+/// How many notices wait for the next hourly summary.
+pub fn pending_summary(app: &SheetApp) -> usize {
+    app.collab.share.summary.len()
+}
+
 /// A notice the app makes itself (a new version, recovery).
 pub fn local(app: &mut SheetApp, kind: &str, text: &str) {
     let n = Notice {
@@ -290,6 +301,8 @@ fn title_of(n: &Notice) -> String {
         "assignmentDone" => format!("{} finished what you assigned", if n.by.is_empty() { "Someone" } else { &n.by }),
         "mentionNoAccess" => "Someone you mentioned can't open the spreadsheet".into(),
         "digest" => format!("Morning digest: {}", n.text),
+        // `Line 6"-P-1023 · Status Open → IFC by Anita`
+        "watch" if !n.by.is_empty() => format!("{} by {}", n.text, n.by),
         _ => n.text.clone(),
     }
 }
@@ -852,7 +865,8 @@ fn panel(app: &mut SheetApp, ctx: &egui::Context) {
                 ui.horizontal(|ui| {
                     ui.label(when(n.time));
                     ui.label(notice_line(n));
-                    if !n.book.is_empty() && n.kind != "revoked" && ui.small_button("Open").clicked() {
+                    let open_label = if n.kind == "watch" && !n.cell.is_empty() { "Go to cell" } else { "Open" };
+                    if !n.book.is_empty() && n.kind != "revoked" && ui.small_button(open_label).clicked() {
                         go = Some((n.book.clone(), n.sheet.clone(), n.cell.clone()));
                     }
                     if !n.book.is_empty() {
@@ -1037,6 +1051,24 @@ mod tests {
         assert_eq!(title_of(&n), "Vikram shared a spreadsheet with you");
         assert_eq!(notice_line(&n), "Vikram shared a spreadsheet with you: Project_Tracker");
         assert!(kinds().contains_key("changed"));
+    }
+
+    /// A watched item's notice reads `Line 6"-P-1023 · Status Open → IFC by Anita` and is a kind
+    /// people can turn off.
+    #[test]
+    fn a_watched_item_notice_names_the_item_the_change_and_who() {
+        let n = Notice {
+            kind: "watch".into(),
+            by: "Anita".into(),
+            name: "Line list 100".into(),
+            book: "line-1".into(),
+            sheet: "Line List".into(),
+            cell: "F7".into(),
+            text: "Line 6\"-P-1023 \u{b7} Status Open \u{2192} IFC".into(),
+            ..Notice::default()
+        };
+        assert_eq!(title_of(&n), "Line 6\"-P-1023 \u{b7} Status Open \u{2192} IFC by Anita");
+        assert!(KINDS.iter().any(|(k, _)| *k == "watch"), "people can turn them off");
     }
 
     #[test]

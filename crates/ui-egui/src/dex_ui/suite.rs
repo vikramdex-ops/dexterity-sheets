@@ -774,6 +774,12 @@ pub fn share_menu(app: &mut SheetApp, ui: &mut Ui) {
 
 /// The cell menu's office items, after upstream's. Returns true when one was chosen.
 pub fn cell_menu(app: &mut SheetApp, ui: &mut Ui) -> bool {
+    // Watch this item (`dex_ui::watch`) shares the one hook the grid's menu has for our items.
+    let watched = super::watch::cell_menu(app, ui);
+    suite_cell_menu(app, ui) | watched
+}
+
+fn suite_cell_menu(app: &mut SheetApp, ui: &mut Ui) -> bool {
     let Some(pl) = place(app) else { return false };
     let i = installed(app);
     let text = cell_text(app);

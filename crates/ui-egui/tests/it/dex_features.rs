@@ -37,6 +37,7 @@ const REACHABLE: &[(&str, &str)] = &[
     ("Morning digest setting", "collab.digest"),
     ("Nudge in the digest", "collab.nudge"),
     ("Tracker Column dialog", "tracker.setColumn"),
+    ("Watched items window", "watch.list"),
 ];
 
 fn person(user: &str, display: &str, online: bool, books: &[(&str, &str)]) -> gridcraft_collab::proto::PersonInfo {
@@ -144,6 +145,51 @@ fn dex_tracker_column_dialog_opens_and_a_refused_edit_is_said() {
     h.run_steps(3);
     let toast = h.state().toast.clone().map(|t| t.0).unwrap_or_default();
     assert!(toast.contains("Status must be one of Open, IFC") && toast.contains("refused by Tracker Column"), "{toast}");
+}
+
+/// Watch this item needs a shared spreadsheet and says so; Watched items opens its window.
+#[test]
+fn dex_watch_commands_need_a_shared_spreadsheet_and_the_list_says_when_signed_out() {
+    let mut h = app();
+    for (id, p) in [("watch.add", json!({})), ("watch.add", json!({"key": "L-1"})), ("watch.remove", json!({}))] {
+        let e = h.state_mut().run(id, p).expect_err("not shared");
+        assert!(e.contains("Share the spreadsheet first"), "{id}: {e}");
+    }
+    h.state_mut().run("watch.list", json!({"show": true})).expect("list");
+    assert!(h.state().collab.watch.panel);
+    h.run_steps(3);
+    assert!(h.query_by_label_contains("to see the items you watch").is_some(), "signed out: the window says so");
+    h.state_mut().run("watch.list", json!({})).expect("list without opening");
+}
+
+/// A watched-item notice goes through the same settings as every other: the kind can be turned
+/// off, a muted spreadsheet is silent, and with an hourly summary it waits for the summary.
+#[test]
+fn dex_watched_item_notices_follow_the_kind_switch_mute_and_hourly_summary() {
+    use gridcraft_ui_egui::dex_ui::share;
+    let notice = |book: &str| gridcraft_collab::proto::Notice {
+        kind: "watch".into(),
+        by: "Anita".into(),
+        name: "Line list".into(),
+        book: book.into(),
+        sheet: "Line List".into(),
+        cell: "F7".into(),
+        text: "Line 6\"-P-1023 \u{b7} Status Open \u{2192} IFC".into(),
+        ..Default::default()
+    };
+    assert!(share::kinds().contains_key("watch"), "people can turn the kind off");
+    let mut h = app();
+    h.state_mut().collab.share.prefs.frequency = "hourly".into();
+    h.state_mut().collab.share.prefs.muted.push("muted-book".into());
+    share::notice(h.state_mut(), notice("muted-book"));
+    assert_eq!(share::pending_summary(h.state()), 0, "a muted spreadsheet is not notified");
+    share::notice(h.state_mut(), notice("line-1"));
+    share::notice(h.state_mut(), notice("line-1"));
+    assert_eq!(share::pending_summary(h.state()), 2, "the hourly summary groups them instead of notifying at once");
+    h.state_mut().collab.share.prefs.off.push("watch".into());
+    share::notice(h.state_mut(), notice("line-1"));
+    assert_eq!(share::pending_summary(h.state()), 2, "the kind turned off");
+    assert_eq!(h.state().collab.share.prefs.history.len(), 4, "every one is still kept in the notification history");
 }
 
 fn app() -> egui_kittest::Harness<'static, gridcraft_ui_egui::SheetApp> {

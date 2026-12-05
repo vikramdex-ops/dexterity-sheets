@@ -39,6 +39,7 @@ pub mod suite;
 pub mod templates;
 pub mod tools;
 pub mod tracker;
+pub mod watch;
 use crate::icons::Icon;
 use crate::widgets::{small_button, small_split_button};
 

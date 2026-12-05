@@ -287,6 +287,21 @@ pub enum ClientMsg {
     },
     /// The asker's own assignments across every shared workbook they may open (`Assigned`).
     ListAssigned,
+    /// Watches the item whose Key value is `key` on `sheet` of a shared workbook (anyone who may
+    /// open it): the person is told when someone else changes that row. Answered with `Watches`.
+    Watch {
+        book: String,
+        sheet: String,
+        key: String,
+    },
+    /// Stops watching an item. Answered with `Watches`.
+    Unwatch {
+        book: String,
+        sheet: String,
+        key: String,
+    },
+    /// The asker's own watches (`Watches`).
+    ListWatches,
     Ping,
 }
 
@@ -306,6 +321,23 @@ pub struct PersonInfo {
     pub online: bool,
     /// The shared workbooks they have open, among those the asker may open: (id, name).
     pub books: Vec<(String, String)>,
+}
+
+/// An item (a row, found by its Key value) a person watches.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct WatchInfo {
+    pub book: String,
+    /// The workbook's name (empty when it no longer exists).
+    pub book_name: String,
+    pub sheet: String,
+    /// The item's Key value, as the sheet spells it now.
+    pub key: String,
+    /// When it was watched (ms since 1970).
+    pub since: i64,
+    /// False when the person can no longer open the workbook (access removed, or it was deleted):
+    /// the server sends nothing for it until they can, and the list says so.
+    pub accessible: bool,
 }
 
 /// A cell or range of a shared workbook assigned to a person.
@@ -531,7 +563,7 @@ pub struct Notice {
     pub id: String,
     pub time: i64,
     /// `shared`, `permission`, `revoked`, `mention`, `mentionNoAccess`, `assigned`,
-    /// `assignmentDone`, `changed`, `update`, `recovery`, `digest`.
+    /// `assignmentDone`, `watch`, `changed`, `update`, `recovery`, `digest`.
     pub kind: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub book: String,
@@ -942,6 +974,10 @@ pub enum ServerMsg {
     /// The person's own assignments, open ones first.
     Assigned {
         items: Vec<Assignment>,
+    },
+    /// The person's own watched items.
+    Watches {
+        items: Vec<WatchInfo>,
     },
     Rules {
         book: String,

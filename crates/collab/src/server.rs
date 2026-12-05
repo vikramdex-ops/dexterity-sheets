@@ -36,7 +36,7 @@ use crate::proto::{
 };
 use crate::proto::{Assignment, PersonInfo};
 use crate::tasks::{self, MentionRecord};
-use crate::{Error, Result, auth, connect, digest, identity, mention, moved, now_ms, tracker};
+use crate::{Error, Result, auth, connect, digest, identity, mention, moved, now_ms, tracker, watch};
 
 /// This PC's network name, as links to its workbooks name it.
 fn host_name() -> String {
@@ -167,6 +167,8 @@ pub struct State {
     address: String,
     /// Notices waiting to be posted to Dexterity Connect.
     outbox: connect::Outbox,
+    /// Items people watch (`watches/<person>.json`), indexed by workbook (`watch.rs`).
+    watches: watch::Store,
 }
 
 pub struct Server {
@@ -533,7 +535,9 @@ impl Server {
         }
         fs::create_dir_all(dir.join("updates"))?;
         let outbox = connect::Outbox::load(&dir);
+        let watches = watch::Store::load(&dir);
         let mut state = State {
+            watches,
             address: format!("{}:{}", host_name(), proto::DEFAULT_PORT),
             outbox,
             dir,
@@ -814,6 +818,8 @@ fn book_of(m: &ClientMsg) -> Option<String> {
         | ClientMsg::GetVersion { book, .. }
         | ClientMsg::RestoreVersion { book, .. }
         | ClientMsg::Assign { book, .. }
+        | ClientMsg::Watch { book, .. }
+        | ClientMsg::Unwatch { book, .. }
         | ClientMsg::SetAssignment { book, .. } => Some(book.clone()),
         _ => None,
     }
@@ -2052,8 +2058,114 @@ impl State {
                 let items = self.assigned_to(&user, role);
                 self.reply(conn, &ServerMsg::Assigned { items });
             }
+            ClientMsg::Watch { book, sheet, key } => {
+                let what = self.on_watch(&user, role, &book, &sheet, &key)?;
+                let items = self.watches_of(&user, role);
+                self.reply(conn, &ServerMsg::Ok { what });
+                self.reply(conn, &ServerMsg::Watches { items });
+            }
+            ClientMsg::Unwatch { book, sheet, key } => {
+                if self.watches.remove(&user, &book, &sheet, &key)? {
+                    log::info!("{book}: {user} stopped watching {sheet}!{key}");
+                }
+                let items = self.watches_of(&user, role);
+                self.reply(conn, &ServerMsg::Watches { items });
+            }
+            ClientMsg::ListWatches => {
+                let items = self.watches_of(&user, role);
+                self.reply(conn, &ServerMsg::Watches { items });
+            }
         }
         Ok(())
+    }
+
+    /// Watches the item whose Key value is `key` on `sheet`; returns what to tell the person.
+    /// Anyone who may open the workbook may watch (a viewer too), and the key must be one the
+    /// sheet's Key column holds now.
+    fn on_watch(&mut self, user: &str, role: Role, book: &str, sheet: &str, key: &str) -> Result<String> {
+        self.require(user, role, book, false)?;
+        self.load_book(book)?;
+        let wb = &self.books.get(book).ok_or_else(|| Error::Denied("no such workbook".into()))?.wb;
+        let sheet = wb
+            .sheet_index(sheet.trim())
+            .and_then(|i| wb.sheet(i))
+            .map(|s| s.name.clone())
+            .ok_or_else(|| Error::Denied(format!("there is no sheet \"{}\"", sheet.trim())))?;
+        let Some(kc) = tracker::key_column(wb, &sheet) else {
+            return Err(Error::Denied(format!(
+                "\"{sheet}\" has no Key column: set one in Data \u{203a} Tracker Column first, so an item can be followed by its key"
+            )));
+        };
+        let wanted = watch::norm(key);
+        if wanted.is_empty() {
+            return Err(Error::Denied("name the item to watch: its Key value".into()));
+        }
+        let sh = wb.sheet(wb.sheet_index(&sheet).unwrap_or(0)).ok_or_else(|| Error::Denied("no such sheet".into()))?;
+        let last = sh.used_range().map_or(0, |r| r.end.row);
+        let spelled = (kc.header_row + 1..=last)
+            .filter_map(|r| sh.cell(CellRef::new(r, kc.column)))
+            .map(|c| c.value.display().trim().to_string())
+            .find(|v| watch::norm(v) == wanted)
+            .ok_or_else(|| Error::Denied(format!("no row has the Key value \"{}\" in {sheet}: column {}", key.trim(), kc.letter())))?;
+        if self.watches.of(user).len() >= watch::WATCHES_MAX {
+            return Err(Error::Denied(format!("you already watch {} items, the most there can be: stop watching some first", watch::WATCHES_MAX)));
+        }
+        let added = self.watches.add(watch::Entry {
+            user: user.to_string(),
+            book: book.to_string(),
+            sheet: sheet.clone(),
+            key: spelled.clone(),
+            since: now_ms(),
+        })?;
+        log::info!("{book}: {user} watches {sheet}!{spelled}");
+        Ok(if added { format!("You are watching {spelled}.") } else { format!("You already watch {spelled}.") })
+    }
+
+    /// `user`'s watched items, each with whether they can still open its workbook.
+    fn watches_of(&self, user: &str, role: Role) -> Vec<proto::WatchInfo> {
+        let now = now_ms();
+        self.watches
+            .of(user)
+            .into_iter()
+            .map(|w| {
+                let meta = self.metas.get(&w.book);
+                proto::WatchInfo {
+                    accessible: meta.is_some_and(|m| permission(m, user, role, now).is_some()),
+                    book_name: meta.map(|m| m.name.clone()).unwrap_or_default(),
+                    book: w.book,
+                    sheet: w.sheet,
+                    key: w.key,
+                    since: w.since,
+                }
+            })
+            .collect()
+    }
+
+    /// Tells each watcher what the edit did to their item, if they may still open the workbook.
+    fn tell_watchers(&self, book: &str, display: &str, events: Vec<watch::Event>) {
+        let Some(m) = self.metas.get(book) else { return };
+        let now = now_ms();
+        for ev in events {
+            let Some(rec) = self.users.iter().find(|u| u.user == ev.user && !u.disabled) else { continue };
+            if permission(m, &ev.user, rec.role, now).is_none() {
+                continue;
+            }
+            log::info!("{book}: {display} changed {}!{}, watched by {}", ev.sheet, ev.cell, ev.user);
+            self.notify(
+                &ev.user,
+                Notice {
+                    kind: "watch".into(),
+                    book: book.to_string(),
+                    name: m.name.clone(),
+                    by: display.to_string(),
+                    text: ev.text,
+                    sheet: ev.sheet,
+                    cell: ev.cell,
+                    source: if ev.removed { "removed".into() } else { String::new() },
+                    ..Notice::default()
+                },
+            );
+        }
     }
 
     /// Assigns `cell` of `sheet` to `who`; returns what to tell the person who did it.
@@ -2523,6 +2635,17 @@ impl State {
         patch::apply(&mut next, &patch)?;
         let people: Vec<mention::Person> = self.users.iter().filter(|u| !u.disabled).map(|u| (u.user.clone(), u.display.clone())).collect();
         let mentions = if user == AUTOMATION { Vec::new() } else { mention::new_mentions(&b.wb, &next, &patch, &people) };
+        // Items people watch (`watch.rs`): matched here, with the mentions, from the book's index.
+        let watched = if self.watches.has_book(book) {
+            let (metas, users) = (&self.metas, &self.users);
+            let can_open = |who: &str| match (metas.get(book), users.iter().find(|u| u.user == who && !u.disabled)) {
+                (Some(m), Some(rec)) => permission(m, who, rec.role, time).is_some(),
+                _ => false,
+            };
+            self.watches.observe(book, &b.wb, &next, &patch, user, &can_open)
+        } else {
+            Vec::new()
+        };
         // Cells someone else changed after the last edit this client had seen.
         let mut conflicts = Vec::new();
         if let Some(base) = base {
@@ -2620,6 +2743,7 @@ impl State {
             self.reply(conn, &ServerMsg::Refused { book: book.to_string(), cseq, dropped: false, refused: refusals, adjusted });
         }
         self.tell_mentioned(book, user, display, &mentions);
+        self.tell_watchers(book, display, watched);
         if version_due {
             if let Err(e) = self.save_version(book, "auto", "automatic") {
                 log::error!("{book}: automatic version failed: {e}");

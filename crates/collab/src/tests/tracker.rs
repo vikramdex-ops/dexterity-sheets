@@ -30,7 +30,7 @@ pub(super) fn answer(c: &Client) -> ServerMsg {
 }
 
 /// Takes an ordered edit into a replica, as the window does.
-fn take(r: &mut Replica, m: &ServerMsg) {
+pub(super) fn take(r: &mut Replica, m: &ServerMsg) {
     if let ServerMsg::Patched { seq, time, user, origin, patch, .. } = m {
         let own = crate::proto::own_cseq(origin.as_deref(), &r.instance);
         let doc = r.s.active_mut().expect("doc");
