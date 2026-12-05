@@ -2658,6 +2658,7 @@ impl State {
                 old: format!("Project: {old}"),
                 new: format!("Project: {project}"),
                 refused: None,
+                guard: None,
             };
             if let Ok(l) = serde_json::to_string(&change) {
                 let _ = writeln!(b.audit, "{l}");
@@ -2674,6 +2675,7 @@ impl State {
                 old: format!("Project: {old}"),
                 new: format!("Project: {project}"),
                 refused: None,
+                guard: None,
             };
             if let Ok(l) = serde_json::to_string(&change) {
                 let _ = writeln!(f, "{l}");
@@ -2945,24 +2947,7 @@ impl State {
         // A column that became guarded with this edit: noted, so What Moved can tell the changes
         // made before it was checked.
         if entry.patch.fields.contains_key("names") {
-            let before: Vec<String> = tracker::tracker_columns(&b.wb).into_iter().map(|c| c.id).collect();
-            for c in tracker::tracker_columns(&next).into_iter().filter(|c| !before.contains(&c.id)) {
-                let line = Change {
-                    seq: entry.seq,
-                    time,
-                    user: user.to_string(),
-                    display: display.to_string(),
-                    sheet: c.sheet.clone(),
-                    cell: String::new(),
-                    old: String::new(),
-                    new: format!("guarded column {} ({})", c.letter(), c.kind.label()),
-                    refused: None,
-                    guard: Some(c.id.clone()),
-                };
-                if let Ok(l) = serde_json::to_string(&line) {
-                    let _ = writeln!(b.audit, "{l}");
-                }
-            }
+            note_new_guards(&mut b.audit, &b.wb, &next, entry.seq, time, user, display);
         }
         let _ = b.audit.flush();
         b.wb = next;
@@ -3591,6 +3576,28 @@ impl Server {
 /// The first cell of `B4:D9` (a link goes to one cell).
 fn first_cell(range: &str) -> String {
     range.split(':').next().unwrap_or(range).to_string()
+}
+
+/// Writes the audit line for each column an edit made a guarded tracker column.
+fn note_new_guards(audit: &mut File, before: &Workbook, next: &Workbook, seq: u64, time: i64, user: &str, display: &str) {
+    let known: Vec<String> = tracker::tracker_columns(before).into_iter().map(|c| c.id).collect();
+    for c in tracker::tracker_columns(next).into_iter().filter(|c| !known.contains(&c.id)) {
+        let line = Change {
+            seq,
+            time,
+            user: user.to_string(),
+            display: display.to_string(),
+            sheet: c.sheet.clone(),
+            cell: String::new(),
+            old: String::new(),
+            new: format!("guarded column {} ({})", c.letter(), c.kind.label()),
+            refused: None,
+            guard: Some(c.id.clone()),
+        };
+        if let Ok(l) = serde_json::to_string(&line) {
+            let _ = writeln!(audit, "{l}");
+        }
+    }
 }
 
 /// The audit lines for a patch: one per cell whose content a person changed (values that were
