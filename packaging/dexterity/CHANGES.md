@@ -11,6 +11,18 @@ its newest changes); the release notes on GitHub list every one of them with its
 
 - Office server: a change the server saves to its own files (such as a workbook's project, rules or the people list) no longer fails now and then with "access denied" while a virus scanner or the Windows search indexer is looking at the file; the server waits a moment and tries again.
 
+## 1.9.0 · 7 December 2026
+
+- **Now built on GridCraft 0.20.0** (was 0.19.1): 53 changes from official GridCraft are in this version. The newest are below; the release notes on GitHub list them all.
+- From GridCraft: XLSX: keep a table's query table on save
+- From GridCraft: View: dashed page breaks in Normal view, turned on by Page Break Preview and in Options
+- From GridCraft: README: install on Gentoo from the ::snakebyte overlay
+- From GridCraft: Sheet protection: a line is locked only by a format it has
+- From GridCraft: Charts: add Pareto charts
+- From GridCraft: XLSX: per-child allowances for streamed shared strings and Python scripts; warnings for repeated and out-of-order cells
+- From GridCraft: dax: date/time, time-intelligence and math/trig functions on the merged DAX core
+- From GridCraft: fix(ui): translate the Cell Styles gallery labels
+
 ## 1.8.0 · 5 December 2026
 
 - Quality Check can now read your own rules tables: Review > Quality Rules checks that a row's Spec, Size and Rating (or any columns you pick) exist together in a table of allowed rows, or that a column equals the table's value for the row's key. A blank cell is reported as not checked, texts are compared exactly, the result shows the table range and when it was read, and a table that cannot be read says why the rule did not run.
