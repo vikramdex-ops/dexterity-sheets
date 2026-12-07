@@ -16,6 +16,7 @@ pub(super) fn data(app: &mut SheetApp, ui: &mut Ui) {
     egui::Popup::menu(&gd_menu).open_memory(popup_command(keyed, gd_menu.clicked())).show(|ui| {
         menu_items(app, ui, &[("From Text/CSV…", "data.getData", json!({})), ("From Clipboard…", "dialog:fromClipboard", json!({}))]);
     });
+    crate::dex_ui::dexone::get_data_buttons(app, ui);
     sep(ui);
     ui.vertical(|ui| {
         let __k = small_button(ui, Icon::SortAsc, "", "Sort A to Z", false);

@@ -205,7 +205,7 @@ fn compare_files(s: &mut Session, p: &Json) -> Result<Json> {
         Some(_) => return Err(bad(ID, "report must be a file path ending in .xlsx or .csv")),
     };
     let report_kind = match &report {
-        Some(path) => Some(report_kind(path)?),
+        Some(path) => Some(report_kind(path, ID)?),
         None => None,
     };
     let (old_wb, old_label, old_path) = load(s, p, "old", "oldLabel")?;
@@ -269,21 +269,21 @@ fn parse_kinds(v: &Json) -> Result<[bool; 7]> {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum ReportKind {
+pub(super) enum ReportKind {
     Csv,
     Xlsx,
 }
 
-fn report_kind(path: &str) -> Result<ReportKind> {
+pub(super) fn report_kind(path: &str, id: &str) -> Result<ReportKind> {
     let ext = std::path::Path::new(path).extension().and_then(std::ffi::OsStr::to_str).map(str::to_ascii_lowercase);
     match ext.as_deref() {
         Some("csv") => Ok(ReportKind::Csv),
         Some("xlsx") => Ok(ReportKind::Xlsx),
-        _ => Err(bad(ID, format!("report must end in .xlsx or .csv, not `{path}`"))),
+        _ => Err(bad(id, format!("report must end in .xlsx or .csv, not `{path}`"))),
     }
 }
 
-fn same_path(a: &str, b: &str) -> bool {
+pub(super) fn same_path(a: &str, b: &str) -> bool {
     let norm = |p: &str| std::path::absolute(p).map(|x| x.to_string_lossy().to_lowercase()).unwrap_or_else(|_| p.to_lowercase());
     norm(a) == norm(b)
 }
@@ -707,7 +707,7 @@ fn style_aspects(st: &Style, theme: &Theme) -> [String; 12] {
 
 // ---------------------------------------------------------------- report
 
-fn csv_field(out: &mut String, s: &str) {
+pub(super) fn csv_field(out: &mut String, s: &str) {
     if s.contains([',', '"', '\n', '\r']) || s.starts_with(' ') || s.ends_with(' ') {
         out.push('"');
         out.push_str(&s.replace('"', "\"\""));
@@ -732,7 +732,13 @@ fn report_csv(changes: &[Change]) -> String {
 }
 
 fn write_report(path: &str, kind: ReportKind, changes: &[Change]) -> Result<()> {
-    let csv = report_csv(changes);
+    write_csv_report(path, kind, report_csv(changes), "Comparison", 5)
+}
+
+/// Writes `csv` (a header row, then the rows) as the CSV or XLSX report at `path`; the XLSX gets
+/// the sheet name `sheet`, a bold header over `columns` columns and a frozen header row. Shared
+/// with the keyed compare (`keyed.rs`).
+pub(super) fn write_csv_report(path: &str, kind: ReportKind, csv: String, sheet: &str, columns: u32) -> Result<()> {
     let bytes = match kind {
         ReportKind::Csv => csv.into_bytes(),
         ReportKind::Xlsx => {
@@ -740,8 +746,8 @@ fn write_report(path: &str, kind: ReportKind, changes: &[Change]) -> Result<()> 
             let (mut wb, _) = crate::io::open_bytes_with("Comparison.csv", csv.as_bytes(), None, true)?;
             let bold = wb.styles.derive(StyleId::DEFAULT, |st| st.font.bold = true);
             if let Some(sh) = wb.sheet_mut(0) {
-                sh.name = "Comparison".into();
-                for c in 0..5 {
+                sh.name = sheet.into();
+                for c in 0..columns {
                     sh.set_style(CellRef::new(0, c), bold);
                 }
                 sh.freeze = Some((1, 0));

@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <sub><!-- dex:release -->Version <b>1.7.8</b> · 4 December 2026 · based on GridCraft 0.19.1<!-- /dex:release --> · Windows 10 and 11 · no administrator rights needed · updates itself</sub>
+  <sub><!-- dex:release -->Version <b>1.8.0</b> · 5 December 2026 · based on GridCraft 0.19.1<!-- /dex:release --> · Windows 10 and 11 · no administrator rights needed · updates itself</sub>
 </p>
 
 <p align="center">
@@ -67,7 +67,7 @@
 </tr>
 <tr>
 <td width="33%" valign="top"><p><b>Share with the right people.</b> The whole office or named colleagues, as editors or viewers, until a date you pick. Copy a link into a chat; a Windows notification tells them it was shared.</p></td>
-<td width="33%" valign="top"><p><b>Check and compare.</b> <b>Compare Files</b> lists what changed between Rev A and Rev B. <b>Quality Check</b> and <b>Formula Diagnostics</b> find duplicates, blanks, bad dates and broken formulas, each with its cell.</p></td>
+<td width="33%" valign="top"><p><b>Check and compare.</b> <b>Compare Files</b> lists what changed between Rev A and Rev B. <b>Quality Check</b> and <b>Formula Diagnostics</b> find duplicates, blanks, bad dates and broken formulas, each with its cell; <b>Quality Rules</b> check rows against a table of allowed values that you keep in a sheet. <b>Data › Cross-check with Report</b> matches a tracker with a CSV or XLSX report from the design tool on a key column and lists what is only in one of them and what differs, values shown as written.</p></td>
 <td width="33%" valign="top"><p><b>Never lose unsaved work.</b> If the app or Windows stops unexpectedly, the next start offers to recover each workbook, open its saved version, or compare the two.</p></td>
 </tr>
 <tr>
@@ -108,14 +108,14 @@
 ## What's new
 
 <!-- dex:whatsnew -->
-- More fixes and improvements from official GridCraft (still GridCraft 0.19.1): 53 changes, the newest below. The release notes on GitHub list them all.
-- From GridCraft: XLSX: keep an unedited embedded chart's XML on save
-- From GridCraft: i18n: add Vietnamese (vi) interface translations
-- From GridCraft: cargo xtask bench: calculation benchmarks on fixed in-code workbooks
-- From GridCraft: Tables never hold merged cells, which Excel removes the table for on open
-- From GridCraft: i18n: Paste Special's Add and Text to Columns' Comma get their own keys
+- Quality Check can now read your own rules tables: Review > Quality Rules checks that a row's Spec, Size and Rating (or any columns you pick) exist together in a table of allowed rows, or that a column equals the table's value for the row's key. A blank cell is reported as not checked, texts are compared exactly, the result shows the table range and when it was read, and a table that cannot be read says why the rule did not run.
+- **Morning digest of overdue items, with Nudge:** in Notifications › Settings › Morning digest you can ask for one notice each morning (default 09:30 on the office server's clock, which is not necessarily this PC's) listing what is overdue: assigned cells in spreadsheets you created or assigned from, and overdue items found by the automation rules of spreadsheets you created, grouped by person with Go to cell on each. Nothing overdue means no notice. **Nudge** next to a person opens Dexterity Connect's share dialog with their list; nothing is sent until you press Share there, and Nudge is greyed out, with the reason, when Dexterity Connect is not installed.
+- Review › Versions › Mark as issued…: keep a shared workbook as it is now as an issued version, with a label such as "Rev B · IFC · 4 Dec". The server records who marked it and when, and everyone who opens the Versions pane sees it. View-only people cannot mark one. Older apps keep working: they simply do not show the mark.
+- Review › Changes Since Issue: compare the sheet with an issued version (the newest by default) or, for a workbook that is not shared, with a saved file. Pick the key column and it lists the rows added, removed and changed, each with Go to cell. A changed key shows as one removed and one added row, with "possibly renamed" when every other column matches; the two rows are never merged for you. A blank or repeated key stops the comparison and lists the rows. Tick "Also write a copy of the sheet with a Δ column" for a copy marked New, Changed: <columns> or Deleted, whose header names the baseline and its time, ready for the client export.
+- Data › Cross-check with Report…: compare a tracker range with a CSV or XLSX report from PDS, E3D or SP3D on a key column. It lists the rows only in the tracker, only in the report, and the cells that differ with both values as written (nothing is converted, so 6" and 150 show as different), each with Go to cell. Columns are paired by header name and can be changed; the pairing is saved in the spreadsheet per report type, so next week's report needs no re-pairing. A blank or repeated key stops the comparison and lists the rows. Export to sheet writes the result to a new sheet.
+- Review › What Moved: for the open shared workbook, how many rows changed status in a period (since Monday, last 7 or 30 days), for each guarded Status column: for example "14 → IFC, 3 IFC → Open (reopened), 5 newly overdue". Every count opens to its rows with a link to the cell, who changed it and when; Export writes the same rows into a new sheet. A row is newly overdue when its date fell in the period and its status is not the last value of the list; the window says so. A change made before the column was guarded still counts and is marked "before guard". A change that was undone shows as two changes. The office server counts it and keeps an answer for ten minutes. Needs a shared workbook and a guarded Status column.
 
-[Everything in 1.7.8](https://github.com/vikramdex-ops/dexterity-sheets/releases/tag/v1.7.8) and 3 more.
+[Everything in 1.8.0](https://github.com/vikramdex-ops/dexterity-sheets/releases/tag/v1.8.0) and 8 more.
 <!-- /dex:whatsnew -->
 
 Dexterity Sheets is built on the open-source [GridCraft](https://github.com/storytold/gridcraft)
@@ -294,6 +294,9 @@ only by administrators; uninstalling never deletes it. Full guide:
 | **Offline** | Edits made while the server can't be reached are kept and sent on reconnect; the status bar shows how many are waiting. |
 | **Conflicts** | Two people changing the same cell at the same moment: the later edit wins, both are told who changed it and which value was kept, and the replaced value stays in Edit History. Different cells never conflict. |
 | **People** | *Review › People*: everyone on the office server, online or offline, and which shared spreadsheet they are in (only spreadsheets you may open). |
+| **Tracker Column** | *Data › Tracker Column…* (or a column's header menu) makes a column take only a status from a list, a date, a revision, a person, a document-number pattern or a number with its unit, and optionally only from named people. The office server checks every edit; a refused edit goes back on every PC with a red note that says why, and Edit History lists it as *Refused*. One column per sheet can be the **Key column** (unique, never blank). Excel opens the file with the drop-downs. |
+| **Watch a row** | Right-click a row of a shared tracker › *Watch this item* (the sheet needs a Key column). When someone else changes it you get a notice like `Line 6"-P-1023 · Status Open → IFC by Anita` with Go to cell, even after sorting; *Review › Watched items* lists them with Unwatch. Your own edits never notify. |
+| **My trackers** | *File › Home › My trackers*, above Recent: your assigned items due within a week or overdue, watched items others changed since you last opened the workbook, the last Quality Check of workbooks you created, and shared workbooks you use with how many changes others made since you last opened them. Each line opens at the cell. Signed out, it says how to connect. *Open My trackers at start-up* is off until you tick it. |
 | **Assign To** | *Review › Assign To* gives the selected cells to a colleague with an optional due date; they are notified with Go to cell, see it under *Review › Assigned to Me* and mark it done. The **Connect** button at the left of the status bar shows your recent mentions and assignments and has *Discuss in Connect*. |
 | **@mentions** | Type **@** in a comment, reply, note or a cell's text and pick a colleague: they get a Windows notification with the spreadsheet, cell and text, and **Go to cell** opens that cell. Someone signed out is told at sign-in; if a person you mention can't open the spreadsheet, you are told so you can share it. |
 | **Automation rules** | *Share › Automation rules…*: on a schedule or when a value changes, the office server finds overdue items, runs the Quality Check, writes a report, stamps a completion time or notifies people. Fixed steps only: no macros or scripts. |

@@ -84,6 +84,92 @@ The text names a project when it matches one of these:
 When nothing matches, or when more than one project matches, the item is not shown. Nothing is
 guessed.
 
+### Project tag
+
+File › Info › **Project** (commands `workbook.project`, `workbook.setProject {job}`) holds the
+workbook's job number. The same `workspace.json` reader suggests it: a project is a candidate when
+the workbook's file is one of its items or inside one of its folders, or when the project's job
+number is a word of the file's path. A job number such as `P12513` in the path (a `P` and four to
+six digits) is a candidate too, with or without Project Opener. Two candidates are listed and
+none is chosen; no candidate leaves it empty. A suggestion is never the tag: it becomes the tag
+only when the person presses **Confirm** (or types a number and **Change**). Moving the file to
+another project's folder changes the suggestion, not the tag. The tag is the custom document
+property `Project` (Excel: File › Info › Properties › Advanced Properties › Custom), shown in the
+status bar, and for a shared workbook the office server keeps it in the workbook's metadata
+(`workbook.booksForProject {project}` lists the shared workbooks of a project the person may open).
+
+## Quality Check profiles and the required template
+
+A **profile** is a named list of the ordinary `rules` of `data.qualityCheck`, stored exactly as
+given (the rule kinds are `quality.rs`'s to define; a profile does not interpret them). Personal
+profiles are files in `%APPDATA%\Dexterity Sheets\QcProfiles`. The office's are on the server in
+`qc-profiles/`, next to `templates/`: only administrators publish or remove them, every publish of
+a name is its next version, and a removed one is kept in `trash/qc-profiles`.
+
+- `data.qualityCheck {profile: "name"}` runs one (a personal profile first, then the office's).
+  With neither `profile` nor `rules`, a workbook whose default profile is recorded runs that; if
+  that profile is not available on this PC the standard checks run and the result's `note` says
+  so. `profile: ""` asks for the standard checks. `profile` together with `rules` is an error.
+- A rule naming a column the checked range does not have is **not run**: it is listed in
+  `skipped`, shown as a `notRun` row, and the other rules still run. (Explicit `rules` keep their
+  old behaviour: that is still an error.)
+- A template's metadata has `defaultProfile`: the name of the profile a workbook made from it runs
+  by default. It is recorded in the new workbook as the custom property `Dexterity QC Profile`;
+  the server's Quality Check automation action runs the office's copy of it.
+- Commands (UI-only): `qc.profiles {show?}` → `{personal, office, default, signedIn}`,
+  `qc.saveProfile {name, rules, description?, office?, overwrite?}`,
+  `qc.deleteProfile {name, office?}`. The window is Quality Check › Manage profiles.
+
+**Required template.** File › New from a template writes the custom properties
+`Dexterity Template Id`, `Dexterity Template` and `Dexterity Template Version` ("created from
+template X version N"), and the kind of tracker (`Tracker Type`, the first kind in the template's
+"Required for") and default profile. The kind can be set by hand: `workbook.setTrackerType {kind}`
+(File › Info); `workbook.provenance` reports all of it. When the workbook has a project tag, a
+kind of tracker, and the office library marks a template "required for" that kind, a workbook not
+made from it shows a yellow bar once and adds one `requiredTemplate` finding to Quality Check
+(`requiredTemplate` in the result says `ok`, `notFromRequired`, `templateUnknown` or
+`notApplicable`). It is a warning only. A workbook with no record of its origin is
+`templateUnknown`: no bar, no finding. Any version of the required template counts.
+### Live Dexterity One data
+
+Data › Get Data › **From Dexterity One** (commands `data.fromDexterityOne {address?, project, dataset,
+from?, to?}`, `data.refreshDexterityOne {table?}`, and the query `data.dexterityOneTables`) reads the
+datasets of Dexterity One's read-only service (`/api/sheets/v1/`: line list, MDR, client document
+register, hold / RDB / TQ registers, tracksheet, hours) into a table on its own sheet.
+
+- **Your own token.** Each person makes a token in Dexterity One (Account). It acts with exactly that
+  person's rights: a refusal (403) is shown in Dexterity One's own words, a revoked token (401) says
+  so, and more than 120 requests a minute (429) says to wait. The token is kept in
+  `%LOCALAPPDATA%\Dexterity Sheets`, sealed with Windows data protection for the signed-in user
+  (the store the device key already uses). It is never in a workbook, a command's parameters, the
+  journal or a log; a test greps the saved package for it.
+- **Trust.** Dexterity One serves HTTPS on the office LAN with the office's own certificate
+  authority. The client checks the certificate against the Windows certificate store, where that CA
+  is installed once per PC (`http://<server>:8000/trust`); it never skips the check, never follows a
+  redirect, and refuses a plain `http://` address except on this PC. If the CA is not installed the
+  error says how to install it.
+- **The table.** A header note in A1, the dataset as an Excel table from row 2, the sheet protected
+  without a password with the dataset locked and the columns to its right open (100 of them).
+  Values are written as Dexterity One sent them (text stays text: `00123` is not turned into a
+  number). The connection (address, project, dataset, dates; no token) is kept in custom document
+  properties `DexterityOne.<table>.source` and `.state`, so it survives .xlsx.
+- **Your columns stay aligned.** On refresh your columns to the right are matched to rows by the
+  dataset's key (line no., document no., register no.). A key that is gone drops that row's own data
+  and the result lists it (`droppedLocalKeys`). A dataset with no key (the client document register
+  and hours) is matched by row position, and says so. Added dataset columns are appended after the
+  existing ones, removed ones are reported, your columns move with them.
+- **Refresh** happens when a workbook opens (a setting in the picker, once per
+  workbook, never in a loop, never a dialog) and with Refresh in the ribbon or status bar. Answers are
+  reused for 60 seconds per person, address and dataset; Refresh asks again.
+- **Not reachable.** The last copy stays and the status bar says *Dexterity One not reachable, data
+  from <time>*.
+- **Shared workbooks.** Each person refreshes with their own token. Someone without a token or without
+  rights sees the shared copy as it is, with who refreshed it and when (status bar and the table's
+  note). A viewer role does not refresh.
+- **Not done here.** Writing back to Dexterity One. Headless hosts (`gridcraft-cli eval`, a bare
+  `mcp`) do not fetch: they take Dexterity One's answer as `reply`; the running app (control channel)
+  fetches itself.
+
 ## What is not offered, and why
 
 - **Look up in Datum.** Datum's links name an internal component id or sector code, and the

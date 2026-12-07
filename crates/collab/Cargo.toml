@@ -18,6 +18,12 @@ flate2 = "1.1"
 getrandom = "0.3"
 chrono = { workspace = true, features = ["clock"] }
 
+[dev-dependencies]
+zip = { workspace = true }
+
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# Reads Dexterity One's data (`dexone.rs`). The same ureq features as craft-update, so one build of
+# it serves both: rustls with the Windows certificate store, where the office CA is installed.
+ureq = { version = "3.4", default-features = false, features = ["rustls-no-provider", "_ring", "gzip", "platform-verifier"] }
 # Ed25519 device keys: each PC signs in with its own key instead of a password.
 ring = "0.17"

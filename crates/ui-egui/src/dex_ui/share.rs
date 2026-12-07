@@ -32,9 +32,11 @@ pub const KINDS: &[(&str, &str)] = &[
     ("mention", "I am mentioned in a comment, a note or a cell"),
     ("assigned", "A cell is assigned to me"),
     ("assignmentDone", "Something I assigned is done"),
+    ("watch", "Watched items: someone else changes an item I watch"),
     ("changed", "Others changed a shared spreadsheet while I was away"),
     ("template", "A template I used has a new approved version"),
     ("automation", "An automation rule reports something"),
+    ("digest", "The morning digest of overdue items"),
     ("update", "A new Dexterity Sheets version is available"),
     ("recovery", "Unsaved work can be recovered"),
 ];
@@ -78,6 +80,10 @@ pub struct Share {
     pub panel: bool,
     summary: Vec<Notice>,
     summary_at: f64,
+    /// The morning digest setting the server last told (`None`: not asked yet, or not signed in).
+    pub digest: Option<proto::DigestSettings>,
+    /// The time being typed in the settings.
+    pub(crate) digest_time: String,
 }
 
 fn prefs_path() -> Option<std::path::PathBuf> {
@@ -217,7 +223,12 @@ pub fn tick(app: &mut SheetApp) {
         let n = std::mem::take(&mut app.collab.share.summary);
         let names: Vec<String> =
             n.iter().filter(|x| !x.name.is_empty()).map(|x| x.name.clone()).collect::<std::collections::BTreeSet<_>>().into_iter().take(3).collect();
-        native(&format!("{} update(s) in shared spreadsheets", n.len()), &[names.join(", ")], "dexterity://notifications");
+        let mut lines = vec![names.join(", ")];
+        let watched = n.iter().filter(|x| x.kind == "watch").count();
+        if watched > 0 {
+            lines.push(format!("{watched} watched item(s) changed"));
+        }
+        native(&format!("{} update(s) in shared spreadsheets", n.len()), &lines, "dexterity://notifications");
     }
 }
 
@@ -258,6 +269,11 @@ pub fn notice(app: &mut SheetApp, n: Notice) {
     native(&title_of(&n), &lines, &launch);
 }
 
+/// How many notices wait for the next hourly summary.
+pub fn pending_summary(app: &SheetApp) -> usize {
+    app.collab.share.summary.len()
+}
+
 /// A notice the app makes itself (a new version, recovery).
 pub fn local(app: &mut SheetApp, kind: &str, text: &str) {
     let n = Notice {
@@ -284,6 +300,9 @@ fn title_of(n: &Notice) -> String {
         "assigned" => format!("{} assigned you a cell to look at", if n.by.is_empty() { "Someone" } else { &n.by }),
         "assignmentDone" => format!("{} finished what you assigned", if n.by.is_empty() { "Someone" } else { &n.by }),
         "mentionNoAccess" => "Someone you mentioned can't open the spreadsheet".into(),
+        "digest" => format!("Morning digest: {}", n.text),
+        // `Line 6"-P-1023 · Status Open → IFC by Anita`
+        "watch" if !n.by.is_empty() => format!("{} by {}", n.text, n.by),
         _ => n.text.clone(),
     }
 }
@@ -415,6 +434,25 @@ pub fn connect_share_url(name: &str, link: &str) -> String {
     format!("dexconnect://share?from={}&text={}&title={}&link={}", enc("Dexterity Sheets"), enc(&text), enc("Open in Dexterity Sheets"), enc(link))
 }
 
+/// Why Nudge cannot open anything.
+const NO_CONNECT: &str = "Dexterity Connect is not installed on this PC, so Nudge cannot open its share dialog.";
+/// Most overdue items a Nudge message lists (Connect cuts a message at 8,000 characters).
+const NUDGE_ITEMS: usize = 20;
+
+/// `dexconnect://share?…` for one assignee's overdue items from a digest: the list as the text
+/// and a link to the first cell. The person reads it and presses Share in Connect themselves.
+pub fn nudge_url(server: &str, g: &proto::DigestGroup) -> String {
+    let mut text = format!("**Overdue in Dexterity Sheets** ({} item(s)) for {}:", g.total, g.display);
+    for i in g.items.iter().take(NUDGE_ITEMS) {
+        text.push_str(&format!("\n- {} {}!{}: {} (due {})", i.book_name, i.sheet, i.cell, i.title, i.due));
+    }
+    if g.total > g.items.len().min(NUDGE_ITEMS) {
+        text.push_str(&format!("\n...and {} more.", g.total - g.items.len().min(NUDGE_ITEMS)));
+    }
+    let link = g.items.first().map(|i| proto::link_at(server, &i.book, &i.sheet, &i.cell)).unwrap_or_default();
+    crate::dex_ui::suite::connect_share("Overdue items", &text, &link)
+}
+
 /// Hand a `dexconnect:` link to Windows. Only Dexterity Connect's own scheme is passed on.
 fn open_in_connect(url: &str) -> Result<(), String> {
     if !url.starts_with("dexconnect://share?") {
@@ -510,6 +548,55 @@ pub fn run_command(app: &mut SheetApp, id: &str, p: &Json) -> Option<Result<Json
         "collab.openLink" => {
             let l = p.get("link").and_then(Json::as_str).unwrap_or("");
             if open_link(app, l) { Ok(Json::Null) } else { Err("not a dexterity: link".into()) }
+        }
+        // {enabled?: bool, time?: "HH:MM"} → {enabled, time}: the morning digest of overdue items (kept on the server,
+        // which sends it at that time on its own clock). With no parameters: the current setting.
+        "collab.digest" => {
+            if !app.collab.signed_in() {
+                return Some(Err("Connect to the office server first (File › Shared): the morning digest is sent by the server.".into()));
+            }
+            let cur = app.collab.share.digest.clone().unwrap_or_default();
+            let enabled = p.get("enabled").and_then(Json::as_bool).unwrap_or(cur.enabled);
+            let time = p.get("time").and_then(Json::as_str).map_or(cur.time.clone(), str::to_string);
+            if p.get("enabled").is_some() || p.get("time").is_some() {
+                if gridcraft_collab::digest::clean_time(&time).is_none() {
+                    return Some(Err("Type the digest time as HH:MM, for example 09:30.".into()));
+                }
+                app.collab.send(ClientMsg::SetDigest { enabled, time: time.clone() });
+            } else {
+                app.collab.send(ClientMsg::GetDigest);
+            }
+            Ok(json!({"enabled": enabled, "time": time, "clock": "server"}))
+        }
+        // {user, open?: bool (default true)} → {url}: Dexterity Connect's share dialog with this person's overdue items from the
+        // latest digest. Nothing is sent until the person presses Share there.
+        "collab.nudge" => {
+            let who = p.get("user").and_then(Json::as_str).unwrap_or("").trim().to_ascii_lowercase();
+            if who.is_empty() {
+                return Some(Err("Say who to nudge: {user}.".into()));
+            }
+            let group = app
+                .collab
+                .share
+                .prefs
+                .history
+                .iter()
+                .filter(|n| n.kind == "digest")
+                .find_map(|n| n.groups.iter().find(|g| g.user == who))
+                .cloned()
+                .ok_or_else(|| format!("{who} has nothing overdue in your latest digest."));
+            let group = match group {
+                Ok(g) => g,
+                Err(e) => return Some(Err(e)),
+            };
+            let url = nudge_url(&app.collab.server_address(), &group);
+            if p.get("open").and_then(Json::as_bool) == Some(false) {
+                return Some(Ok(json!({"url": url})));
+            }
+            if !crate::dex_ui::suite::installed(app).connect {
+                return Some(Err(NO_CONNECT.into()));
+            }
+            crate::dex_ui::suite::launch(app, &url)
         }
         // {enabled?, off?: [kind], frequency?: now|hourly, mute?: book, unmute?: book} → the history and settings
         "collab.notifications" => {
@@ -748,6 +835,17 @@ fn panel(app: &mut SheetApp, ctx: &egui::Context) {
     let mut go: Option<(String, String, String)> = None;
     let mut mute: Option<(String, bool)> = None;
     let mut changed = false;
+    let mut nudge: Option<String> = None;
+    let mut digest_send: Option<(bool, String)> = None;
+    let connect = crate::dex_ui::suite::installed(app).connect;
+    let signed_in = app.collab.signed_in();
+    let digest = app.collab.share.digest.clone();
+    if let Some(d) = &digest
+        && app.collab.share.digest_time.is_empty()
+    {
+        app.collab.share.digest_time = d.time.clone();
+    }
+    let mut digest_time = std::mem::take(&mut app.collab.share.digest_time);
     egui::Window::new("Notifications").collapsible(false).open(&mut open).default_width(440.0).show(ctx, |ui| {
         let p = &mut app.collab.share.prefs;
         egui::ScrollArea::vertical().max_height(300.0).show(ui, |ui| {
@@ -760,10 +858,15 @@ fn panel(app: &mut SheetApp, ctx: &egui::Context) {
                 );
             }
             for n in &p.history {
+                if n.kind == "digest" && !n.groups.is_empty() {
+                    digest_rows(ui, n, connect, &mut go, &mut nudge);
+                    continue;
+                }
                 ui.horizontal(|ui| {
                     ui.label(when(n.time));
                     ui.label(notice_line(n));
-                    if !n.book.is_empty() && n.kind != "revoked" && ui.small_button("Open").clicked() {
+                    let open_label = if n.kind == "watch" && !n.cell.is_empty() { "Go to cell" } else { "Open" };
+                    if !n.book.is_empty() && n.kind != "revoked" && ui.small_button(open_label).clicked() {
                         go = Some((n.book.clone(), n.sheet.clone(), n.cell.clone()));
                     }
                     if !n.book.is_empty() {
@@ -796,9 +899,49 @@ fn panel(app: &mut SheetApp, ctx: &egui::Context) {
             if !p.muted.is_empty() {
                 ui.label(format!("{} spreadsheet(s) muted (Unmute next to their notifications).", p.muted.len()));
             }
+            ui.separator();
+            ui.label(RichText::new("Morning digest").strong());
+            match &digest {
+                Some(d) if signed_in => {
+                    let mut on = d.enabled;
+                    if ui.checkbox(&mut on, "Each morning, list what is overdue").changed() {
+                        digest_send = Some((on, digest_time.clone()));
+                    }
+                    ui.horizontal(|ui| {
+                        ui.label("At");
+                        let r = ui.add(egui::TextEdit::singleline(&mut digest_time).desired_width(56.0).hint_text("09:30"));
+                        ui.label("on the office server's clock, not this PC's");
+                        if r.lost_focus() && digest_time != d.time {
+                            digest_send = Some((d.enabled, digest_time.clone()));
+                        }
+                    });
+                    ui.label(
+                        RichText::new(
+                            "One notice a day: overdue assigned cells in spreadsheets you created or assigned from, and overdue items your automation rules find, by person. Nothing is sent to anyone.",
+                        )
+                        .weak()
+                        .small(),
+                    );
+                }
+                _ => {
+                    ui.label(RichText::new("Connect to the office server (File › Shared) to set the morning digest.").weak());
+                }
+            }
         });
         p.read = p.history.len();
     });
+    app.collab.share.digest_time = digest_time;
+    if let Some((enabled, time)) = digest_send {
+        match gridcraft_collab::digest::clean_time(&time) {
+            Some(_) => app.collab.send(ClientMsg::SetDigest { enabled, time }),
+            None => app.message = Some(("Morning digest".into(), "Type the digest time as HH:MM, for example 09:30.".into())),
+        }
+    }
+    if let Some(u) = nudge
+        && let Some(Err(e)) = run_command(app, "collab.nudge", &json!({"user": u}))
+    {
+        app.message = Some(("Nudge".into(), e));
+    }
     if changed || mute.is_some() {
         if let Some((b, on)) = mute {
             app.collab.share.prefs.muted.retain(|x| *x != b);
@@ -814,6 +957,47 @@ fn panel(app: &mut SheetApp, ctx: &egui::Context) {
     if !open {
         app.collab.share.panel = false;
         save(&app.collab.share.prefs);
+    }
+}
+
+/// A morning digest in the panel: each person's overdue items with Go to cell, and Nudge (Connect's
+/// share dialog with that person's list; nothing is sent until the person presses Share there).
+fn digest_rows(ui: &mut Ui, n: &Notice, connect: bool, go: &mut Option<(String, String, String)>, nudge: &mut Option<String>) {
+    ui.horizontal(|ui| {
+        ui.label(when(n.time));
+        ui.label(RichText::new(notice_line(n)).strong());
+    });
+    for g in &n.groups {
+        ui.horizontal(|ui| {
+            ui.add_space(12.0);
+            ui.label(RichText::new(format!("{} ({})", g.display, g.total)).strong());
+            if !g.user.is_empty() {
+                let r = ui.add_enabled(connect, egui::Button::new("Nudge").small());
+                let r = if connect {
+                    r.on_hover_text("Opens Dexterity Connect's share dialog with this list; nothing is sent until you press Share there")
+                } else {
+                    r.on_disabled_hover_text(NO_CONNECT)
+                };
+                if r.clicked() {
+                    *nudge = Some(g.user.clone());
+                }
+            }
+        });
+        for i in &g.items {
+            ui.horizontal(|ui| {
+                ui.add_space(24.0);
+                ui.label(format!("{} {}!{}: {} (due {})", i.book_name, i.sheet, i.cell, i.title, i.due));
+                if ui.small_button("Go to cell").clicked() {
+                    *go = Some((i.book.clone(), i.sheet.clone(), i.cell.clone()));
+                }
+            });
+        }
+        if g.total > g.items.len() {
+            ui.horizontal(|ui| {
+                ui.add_space(24.0);
+                ui.label(RichText::new(format!("...and {} more.", g.total - g.items.len())).weak());
+            });
+        }
     }
 }
 
@@ -867,6 +1051,24 @@ mod tests {
         assert_eq!(title_of(&n), "Vikram shared a spreadsheet with you");
         assert_eq!(notice_line(&n), "Vikram shared a spreadsheet with you: Project_Tracker");
         assert!(kinds().contains_key("changed"));
+    }
+
+    /// A watched item's notice reads `Line 6"-P-1023 · Status Open → IFC by Anita` and is a kind
+    /// people can turn off.
+    #[test]
+    fn a_watched_item_notice_names_the_item_the_change_and_who() {
+        let n = Notice {
+            kind: "watch".into(),
+            by: "Anita".into(),
+            name: "Line list 100".into(),
+            book: "line-1".into(),
+            sheet: "Line List".into(),
+            cell: "F7".into(),
+            text: "Line 6\"-P-1023 \u{b7} Status Open \u{2192} IFC".into(),
+            ..Notice::default()
+        };
+        assert_eq!(title_of(&n), "Line 6\"-P-1023 \u{b7} Status Open \u{2192} IFC by Anita");
+        assert!(KINDS.iter().any(|(k, _)| *k == "watch"), "people can turn them off");
     }
 
     #[test]

@@ -583,6 +583,7 @@ fn home(app: &mut SheetApp, ui: &mut Ui, bs: &mut Backstage, out: &mut Outcome) 
     section(ui, lang, "New");
     new_tiles(app, ui, out);
     ui.add_space(22.0);
+    crate::dex_ui::mytrackers::home_section(app, ui, &mut out.page, &mut out.close);
     section(ui, lang, "Recent");
     recent_list(app, ui, bs, out, 8);
     if app.ui.recent.len() > 8 {
@@ -671,6 +672,7 @@ fn info(app: &mut SheetApp, ui: &mut Ui, bs: &mut Backstage) {
             dim(ui, lang.tr(text));
         });
     });
+    crate::dex_ui::project::info_row(app, ui);
     ui.add_space(22.0);
     section(ui, lang, "Properties");
     egui::Grid::new("backstage_props").num_columns(2).spacing(vec2(18.0, 8.0)).show(ui, |ui| {

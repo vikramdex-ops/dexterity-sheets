@@ -89,14 +89,28 @@ pub struct Collab {
     pub suite: crate::dex_ui::suite::Suite,
     /// Compare Files, Quality Check, Formula Diagnostics results (`dex_ui::tools`).
     pub tools: crate::dex_ui::tools::Tools,
+    /// Review ▸ What Moved: the period, the server's answer (`dex_ui::moved`).
+    pub moved: crate::dex_ui::moved::MovedUi,
+    /// Guarded tracker columns: the dialog and the notes under refused cells (`dex_ui::tracker`).
+    pub tracker: crate::dex_ui::tracker::TrackerUi,
     /// The template library (`dex_ui::templates`).
     pub templates: crate::dex_ui::templates::Templates,
+    /// The project tag and the server's list of workbooks by project (`dex_ui::project`).
+    pub project: crate::dex_ui::project::ProjectUi,
+    /// Quality Check profiles and the required-template check (`dex_ui::qc`).
+    pub qc: crate::dex_ui::qc::QcUi,
+    /// Live Dexterity One data: the picker, the refresh and the status (`dex_ui::dexone`).
+    pub dexone: crate::dex_ui::dexone::DexOneUi,
     /// Automation rules of the shared workbook (`dex_ui::automation`).
     pub automation: crate::dex_ui::automation::Automation,
     /// Highlight Row/Column's remembered setting (`dex_ui::highlight`).
     pub highlight: crate::dex_ui::highlight::Highlight,
     /// People, assignments and the Connect panel (`dex_ui::people`).
     pub people: crate::dex_ui::people::People,
+    /// Items watched by key and the Watched items window (`dex_ui::watch`).
+    pub watch: crate::dex_ui::watch::Watches,
+    /// The My trackers start page (`dex_ui::mytrackers`).
+    pub my: crate::dex_ui::mytrackers::State,
     pub client: Option<Client>,
     pub status: Status,
     pub me: Option<UserInfo>,
@@ -426,9 +440,11 @@ fn change_server(app: &mut SheetApp) {
 pub fn tick(app: &mut SheetApp, ctx: &egui::Context) {
     #[cfg(not(target_arch = "wasm32"))]
     crate::dex_ui::recovery::tick(app);
+    crate::dex_ui::tracker::tick(app);
     crate::dex_ui::releases::tick(app);
     crate::dex_ui::share::tick(app);
     crate::dex_ui::highlight::tick(app, ctx);
+    crate::dex_ui::dexone::tick(app, ctx);
     crate::dex_ui::mention::publish(app, ctx);
     start_up(app, ctx);
     if app.collab.client.is_none() && app.collab.docs.is_empty() {
@@ -592,6 +608,7 @@ fn message(app: &mut SheetApp, m: ServerMsg) {
     match m {
         ServerMsg::Books { books } => {
             app.collab.books = books;
+            crate::dex_ui::project::on_books(app);
             if let Some(uid) = app.collab.share_after_sign_in.take()
                 && let Err(e) = share_doc(app, uid, None)
             {
@@ -699,6 +716,9 @@ fn message(app: &mut SheetApp, m: ServerMsg) {
             }
             app.toast = Some((format!("The server refused an edit ({reason}); it was taken back and the workbook reloaded."), crate::now_ms()));
         }
+        ServerMsg::Refused { book, cseq, dropped, refused, adjusted: _ } => {
+            crate::dex_ui::tracker::on_refused(app, &book, cseq, dropped, &refused);
+        }
         ServerMsg::PeerMoved { book, peer } => {
             if let Some(sd) = app.collab.docs.iter_mut().find(|d| d.book.id == book) {
                 sd.peers.retain(|p| p.conn != peer.conn);
@@ -711,8 +731,13 @@ fn message(app: &mut SheetApp, m: ServerMsg) {
             }
         }
         ServerMsg::History { changes, .. } => app.collab.history.changes = changes,
+        ServerMsg::WhatMoved { book, moved } => crate::dex_ui::moved::on_moved(app, book, moved),
         ServerMsg::Versions { versions, .. } => app.collab.versions = versions,
-        ServerMsg::Version { xlsx, .. } => {
+        ServerMsg::Version { version, xlsx, .. } => {
+            // An issued version fetched for Changes Since Issue is compared, not opened.
+            if crate::dex_ui::issued::on_version(app, &version, &xlsx) {
+                return;
+            }
             let title = app.collab.want_copy.take().unwrap_or_else(|| "Earlier version".into());
             match proto::unb64(&xlsx)
                 .map_err(|e| e.to_string())
@@ -790,8 +815,16 @@ fn message(app: &mut SheetApp, m: ServerMsg) {
         },
         ServerMsg::Notice { notice } => crate::dex_ui::share::notice(app, notice),
         ServerMsg::Templates { templates } => crate::dex_ui::templates::on_list(app, templates),
+        ServerMsg::QcProfiles { profiles } => crate::dex_ui::qc::on_profiles(app, profiles),
+        ServerMsg::ProjectBooks { project, books } => crate::dex_ui::project::on_project_books(app, project, books),
         ServerMsg::People { people } => crate::dex_ui::people::on_people(app, people),
         ServerMsg::Assigned { items } => crate::dex_ui::people::on_assigned(app, items),
+        ServerMsg::Digest { enabled, time } => {
+            app.collab.share.digest_time = time.clone();
+            app.collab.share.digest = Some(proto::DigestSettings { enabled, time });
+        }
+        ServerMsg::Watches { items } => crate::dex_ui::watch::on_watches(app, items),
+        ServerMsg::MyTrackers { summary } => crate::dex_ui::mytrackers::on_summary(app, summary),
         ServerMsg::Rules { book, rules } => crate::dex_ui::automation::on_rules(app, book, rules),
         ServerMsg::Template { info, xlsx, sha256 } => crate::dex_ui::templates::on_template(app, info, &xlsx, &sha256),
         ServerMsg::Ok { what } => {
@@ -823,6 +856,12 @@ pub fn run_command(app: &mut SheetApp, id: &str, p: &Json) -> Option<Result<Json
         return Some(r);
     }
     if let Some(r) = crate::dex_ui::people::run_command(app, id, p) {
+        return Some(r);
+    }
+    if let Some(r) = crate::dex_ui::mytrackers::run_command(app, id, p) {
+        return Some(r);
+    }
+    if let Some(r) = crate::dex_ui::watch::run_command(app, id, p) {
         return Some(r);
     }
     let r = match id {
@@ -2185,6 +2224,9 @@ pub fn history_pane(app: &mut SheetApp, ui: &mut Ui) {
                 let new = if c.new.is_empty() { "(empty)".to_string() } else { c.new.clone() };
                 ui.label(RichText::new(format!("{old}  →  {new}")).monospace().size(11.5));
             }
+            if let Some(rule) = &c.refused {
+                ui.label(RichText::new(format!("Refused: {rule}")).color(t.danger).size(11.5));
+            }
         });
         ui.separator();
     }
@@ -2223,6 +2265,15 @@ pub fn versions_pane(app: &mut SheetApp, ui: &mut Ui) {
             let label = std::mem::take(&mut app.collab.version_label);
             app.collab.send(ClientMsg::SaveVersion { book: book.clone(), label });
         }
+        if ui
+            .add_enabled(online && can_edit, egui::Button::new("Mark as issued…"))
+            .on_hover_text("Keep the workbook as it is now as an issued version, with your name and the time. Changes Since Issue compares with it.")
+            .on_disabled_hover_text(if can_edit { offline_hint } else { "This workbook is open view-only" })
+            .clicked()
+        {
+            let label = std::mem::take(&mut app.collab.version_label);
+            app.collab.tools.issued.open_mark(&label);
+        }
     });
     if ui.small_button("Refresh").clicked() {
         app.collab.send(ClientMsg::Versions { book: book.clone() });
@@ -2233,6 +2284,11 @@ pub fn versions_pane(app: &mut SheetApp, ui: &mut Ui) {
             ui.vertical(|ui| {
                 ui.label(RichText::new(if v.label.is_empty() { "(no label)".to_string() } else { v.label.clone() }).strong());
                 ui.label(RichText::new(format!("{} · {} · edit {}", when(v.time), app.collab.display_of(&v.user), v.seq)).color(t.text_dim).small());
+                if let Some(i) = &v.issued {
+                    ui.label(
+                        RichText::new(format!("Issued: marked by {} on {}", app.collab.display_of(&i.by), when(i.time))).color(t.accent).small(),
+                    );
+                }
             });
         });
         ui.horizontal(|ui| {
@@ -2369,6 +2425,10 @@ pub fn update_badge(app: &mut SheetApp, ui: &mut Ui, t: &Tokens) {
         crate::dex_ui::share::windows(app, ui.ctx());
         crate::dex_ui::suite::windows(app, ui.ctx());
         crate::dex_ui::tools::windows(app, ui.ctx());
+        crate::dex_ui::moved::window(app, ui.ctx());
+        crate::dex_ui::tracker::window(app, ui.ctx());
+        crate::dex_ui::qc::windows(app, ui.ctx());
+        crate::dex_ui::dexone::windows(app, ui.ctx());
         crate::dex_ui::templates::window(app, ui.ctx());
         crate::dex_ui::automation::window(app, ui.ctx());
         crate::dex_ui::people::windows(app, ui.ctx());

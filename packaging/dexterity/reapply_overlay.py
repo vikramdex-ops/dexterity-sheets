@@ -235,6 +235,9 @@ if '("edit.repeat", DEX)' not in s:
 insert(f"{UI}/lib.rs", "pub mod dex_ui;", "pub mod collab_ui;\n", "pub mod dex_ui;\n")
 insert("crates/ui-egui/tests/it/main.rs", "mod dex_parity;", "mod control_timeout;\n", "mod dex_parity;\n")
 insert("crates/ui-egui/tests/it/main.rs", "mod dex_suite;", "mod dex_parity;\n", "mod dex_suite;\n")
+insert("crates/ui-egui/tests/it/main.rs", "mod dex_project;", "mod dex_parity;\n", "mod dex_project;\n")
+insert("crates/ui-egui/tests/it/main.rs", "mod dex_qc;", "mod dex_project;\n", "mod dex_qc;\n")
+insert("crates/ui-egui/tests/it/main.rs", "mod dex_dexone;", "mod control_timeout;\n", "mod dex_dexone;\n")
 # @mentions in comments: suggestions in the New Comment field and in replies.
 replace(
     f"{UI}/dialogs/show.rs",
@@ -274,6 +277,20 @@ insert(
     "crate::dex_ui::run_command(self, id, p)",
     "        if let Some(r) = crate::collab_ui::run_command(self, id, p) {\n            return Some(r);\n        }\n",
     "        if let Some(r) = crate::dex_ui::run_command(self, id, p) {\n            return Some(r);\n        }\n",
+)
+insert(
+    f"{UI}/backstage.rs",
+    "dex_ui::project::info_row(",
+    '    ui.add_space(22.0);\n    section(ui, lang, "Properties");\n',
+    "    crate::dex_ui::project::info_row(app, ui);\n",
+    after=False,
+)
+insert(
+    f"{UI}/backstage.rs",
+    "dex_ui::mytrackers::home_section(",
+    '    section(ui, lang, "Recent");\n    recent_list(app, ui, bs, out, 8);\n',
+    "    crate::dex_ui::mytrackers::home_section(app, ui, &mut out.page, &mut out.close);\n",
+    after=False,
 )
 insert(
     f"{UI}/backstage.rs",
@@ -427,6 +444,13 @@ insert(
 )
 insert(
     f"{UI}/ribbon/data.rs",
+    "crate::dex_ui::dexone::get_data_buttons(app, ui);",
+    '    sep(ui);\n    ui.vertical(|ui| {\n        let __k = small_button(ui, Icon::SortAsc, "", "Sort A to Z", false);',
+    "    crate::dex_ui::dexone::get_data_buttons(app, ui);\n",
+    after=False,
+)
+insert(
+    f"{UI}/ribbon/data.rs",
     "crate::dex_ui::outline_buttons(app, ui);",
     '            app.open_dialog("outlineSettings", json!({}));\n        }\n    });\n',
     "    crate::dex_ui::outline_buttons(app, ui);\n",
@@ -436,6 +460,15 @@ insert(
     "crate::dex_ui::focus_cell_button(app, ui);",
     '            act(app, "view.headings", json!({"on": h}));\n        }\n    });\n',
     "    ui.add_space(6.0);\n    crate::dex_ui::focus_cell_button(app, ui);\n",
+)
+
+# ---- Guarded tracker columns (cmd/dex/tracker.rs, dex_ui/tracker.rs) -----------------------------
+insert("crates/engine/Cargo.toml", "regex = { workspace = true }", "gridcraft-math = { workspace = true }\n", "regex = { workspace = true }\n")
+insert(
+    f"{UI}/grid/menus.rs",
+    '("Tracker Column…", "tracker.setColumn")',
+    '                    ("Sort A to Z", "data.sortAscending"),\n',
+    '                    ("Tracker Column…", "tracker.setColumn"),\n',
 )
 
 # ---- Highlight Row/Column (dex_ui/highlight.rs) ------------------------------------------------

@@ -19,6 +19,8 @@ use gridcraft_model::{Formula, Sheet};
 use gridcraft_numfmt::{FormatKind, NumberFormat};
 use serde_json::{Value as Json, json};
 
+mod tables;
+
 use super::{CommandSpec, Result, Session, bad, cmd, has_doc, split_sheet, str_param, target_sheet};
 
 const ID: &str = "data.qualityCheck";
@@ -42,7 +44,7 @@ pub fn specs() -> Vec<CommandSpec> {
         "Quality Check",
         ["Data", "Data Tools"],
         None,
-        "{sheet?, range?: \"A1:F200\" (default: the used range), header?: row number (default: the first non-empty row), rules?: [{check: duplicate|blank|invalidDate|inconsistentValue|brokenFormula|missingFormula|unusualNumber, column?: \"B\" or header text (default: every column), allowed?: [\"Open\", \"Closed\"]}] (replace the automatic checks), requiredSheets?: [\"Register\"], limit?: n (default 2000, at most 20000)} → {sheet, range, header, issues: [{check, cell, message, suggestion}], counts, total, truncated, scanned, capped, note}",
+        "{sheet?, range?: \"A1:F200\" (default: the used range), header?: row number (default: the first non-empty row), rules?: [{check: duplicate|blank|invalidDate|inconsistentValue|brokenFormula|missingFormula|unusualNumber, column?: \"B\" or header text (default: every column), allowed?: [\"Open\", \"Closed\"]} | {check: allowedCombination, columns: [\"Spec\", \"Size\"], table: \"Rules!A1:C400\" (first row = headers) or a table name, tableWorkbook?: an open workbook or file, tableColumns?: headers matching columns} | {check: lookupEquals, key, column, table, tableKey, tableColumn, tableWorkbook?}] (replace the automatic checks), requiredSheets?: [\"Register\"], limit?: n (default 2000, at most 20000)} → {sheet, range, header, issues: [{check, cell, message, suggestion}], counts, total, truncated, scanned, capped, note, ruleTables: [{check, status: ran|not run, reason, range, dataRange, rows, readAt, findings, notChecked}], notChecked: [{check, cell, message}], notCheckedTotal}",
         has_doc,
         quality_check
     )]
@@ -58,6 +60,8 @@ enum Check {
     BrokenFormula,
     MissingFormula,
     UnusualNumber,
+    AllowedCombination,
+    LookupEquals,
 }
 
 impl Check {
@@ -81,6 +85,8 @@ impl Check {
             Check::BrokenFormula => "brokenFormula",
             Check::MissingFormula => "missingFormula",
             Check::UnusualNumber => "unusualNumber",
+            Check::AllowedCombination => "allowedCombination",
+            Check::LookupEquals => "lookupEquals",
         }
     }
 
@@ -220,6 +226,8 @@ struct Rule {
     check: Check,
     column: Option<String>,
     allowed: Option<Vec<String>>,
+    /// An `allowedCombination` or `lookupEquals` rule, which reads a table.
+    table: Option<tables::TableRule>,
 }
 
 struct Scan<'a> {
@@ -284,10 +292,14 @@ fn parse_rules(p: &Json) -> Result<Option<Vec<Rule>>> {
     let mut rules = Vec::with_capacity(list.len().min(1_000));
     for r in list {
         let Some(name) = str_param(r, "check") else { return Err(bad(ID, "each rule needs a `check`")) };
+        if let Some(t) = tables::parse(name, r)? {
+            rules.push(Rule { check: t.check, column: None, allowed: None, table: Some(t) });
+            continue;
+        }
         let check = Check::parse(name).ok_or_else(|| {
             bad(
                 ID,
-                format!("unknown check `{name}`: duplicate, blank, invalidDate, inconsistentValue, brokenFormula, missingFormula or unusualNumber"),
+                format!("unknown check `{name}`: duplicate, blank, invalidDate, inconsistentValue, brokenFormula, missingFormula or unusualNumber, allowedCombination or lookupEquals"),
             )
         })?;
         let column = match r.get("column") {
@@ -299,7 +311,7 @@ fn parse_rules(p: &Json) -> Result<Option<Vec<Rule>>> {
             None | Some(Json::Null) => None,
             Some(_) => Some(string_list(r, "allowed", "allowed")?),
         };
-        rules.push(Rule { check, column, allowed });
+        rules.push(Rule { check, column, allowed, table: None });
     }
     Ok(Some(rules))
 }
@@ -409,6 +421,14 @@ fn quality_check(s: &mut Session, p: &Json) -> Result<Json> {
         }
     }
 
+    let mut cache = tables::Cache::new();
+    if let Some(rules) = &rules {
+        for t in rules.iter().filter_map(|r| r.table.as_ref()) {
+            tables::read_once(&mut cache, s, t);
+        }
+    }
+    let mut not_checked = tables::NotChecked { items: Vec::new(), total: 0, limit };
+    let mut rule_tables: Vec<Json> = Vec::new();
     let mut scan = Scan { sheet: quote_sheet(&sh.name), sys: wb.date_system, rows: &rows, sink };
     if !columns.is_empty() {
         match &rules {
@@ -421,6 +441,11 @@ fn quality_check(s: &mut Session, p: &Json) -> Result<Json> {
             }
             Some(rules) => {
                 for rule in rules {
+                    if let Some(t) = &rule.table {
+                        let loaded = tables::read_once(&mut cache, s, t);
+                        rule_tables.push(tables::run(&mut scan, &columns, t, loaded, &mut not_checked)?);
+                        continue;
+                    }
                     let targets: Vec<usize> = match &rule.column {
                         None => (0..columns.len()).collect(),
                         Some(name) => match find_column(&columns, name) {
@@ -457,6 +482,9 @@ fn quality_check(s: &mut Session, p: &Json) -> Result<Json> {
         "scanned": scanned,
         "capped": capped,
         "note": note,
+        "ruleTables": rule_tables,
+        "notChecked": not_checked.items,
+        "notCheckedTotal": not_checked.total,
     }))
 }
 
@@ -469,7 +497,7 @@ fn run_check(sc: &mut Scan, column: &Column, check: Check, explicit: bool, allow
         Check::BrokenFormula => broken_formulas(sc, column),
         Check::MissingFormula => missing_formulas(sc, column),
         Check::UnusualNumber => unusual_numbers(sc, column),
-        Check::RequiredSheet => {}
+        Check::RequiredSheet | Check::AllowedCombination | Check::LookupEquals => {}
     }
 }
 
@@ -973,5 +1001,140 @@ mod tests {
         assert_eq!(r["total"], 0);
         // With no workbook open the command is disabled, not a crash.
         assert!(Session::new().execute("data.qualityCheck", json!({})).is_err());
+    }
+
+    /// A tracker on Sheet1 and a rules table on a second sheet; values are made up for the test.
+    fn tracker_with_rules() -> Session {
+        let mut s = book(json!([
+            ["Tag", "Spec", "Size", "Rating", "Service", "Insul"],
+            ["T1", "S-a", "6\"", 600, "svc1", "I-1"],
+            ["T2", "S-a", "6\"", 300, "svc1", "I-1"],
+            ["T3", "S-b", "2", 600, "svc2", "I-9"],
+            ["T4", "S-b", "2", "", "svc2", "I-2"],
+            ["T5", "S-c", "4", 600, "svc3", "I-3"]
+        ]));
+        s.execute("home.insertSheet", json!({"name": "Rules"})).unwrap();
+        s.execute(
+            "range.setValues",
+            json!({"range": "Rules!A1", "parse": false, "values": [
+                ["Spec", "Size", "Rating", "Service", "Insulation"],
+                ["S-a", "6\"", "600", "svc1", "I-1"],
+                ["S-b", "2", "600", "svc2", "I-2"],
+                ["S-b", "2", "300", "svc3", "I-3"]
+            ]}),
+        )
+        .unwrap();
+        s.execute("sheet.activate", json!({"sheet": "Sheet1"})).unwrap();
+        s
+    }
+
+    #[test]
+    fn allowed_combination_flags_rows_absent_from_the_table() {
+        let mut s = tracker_with_rules();
+        let rule = json!({"check": "allowedCombination", "columns": ["Spec", "Size", "Rating"], "table": "Rules!A1:C4"});
+        let r = check(&mut s, json!({"rules": [rule]}));
+        // T2 (rating 300 for S-a) and T5 (S-c) are not in the table; T4 has a blank rating.
+        assert_eq!(cells(&r, "allowedCombination"), ["Sheet1!B3", "Sheet1!B6"]);
+        assert_eq!(r["counts"]["allowedCombination"], 2);
+        let m = issue(&r, "allowedCombination", "Sheet1!B3")["message"].as_str().unwrap().to_string();
+        assert!(m.contains("Rules!A2:C4"), "{m}");
+        assert!(m.contains("Spec=S-a") && m.contains("Size=6\"") && m.contains("Rating=300"), "{m}");
+        // The blank rating is neither a finding nor a pass.
+        assert_eq!(r["notCheckedTotal"], 1);
+        let n = &r["notChecked"][0];
+        assert_eq!(n["cell"], "Sheet1!D5");
+        assert!(n["message"].as_str().unwrap().starts_with("not checked"), "{n}");
+        // The result names the table range and says when it was read.
+        let t = &r["ruleTables"][0];
+        assert_eq!(t["status"], "ran");
+        assert_eq!(t["range"], "Rules!A1:C4");
+        assert!(!t["readAt"].as_str().unwrap_or("").is_empty());
+        assert_eq!(t["findings"], 2);
+        assert_eq!(t["notChecked"], 1);
+    }
+
+    #[test]
+    fn combination_compares_text_exactly_and_by_table_headers() {
+        let mut s = tracker_with_rules();
+        // `6` is not `6"`: no normalisation. Table headers are matched by name, in any order.
+        s.execute("range.setValues", json!({"range": "C2", "values": [["6"]], "parse": false})).unwrap();
+        let rule = json!({"check": "allowedCombination", "columns": ["Size", "Spec"], "tableColumns": ["Size", "Spec"], "table": "Rules!A1:E4"});
+        let r = check(&mut s, json!({"rules": [rule]}));
+        assert!(cells(&r, "allowedCombination").contains(&"Sheet1!C2".to_string()), "{r:#}");
+        assert_eq!(cells(&r, "allowedCombination").len(), 2);
+    }
+
+    #[test]
+    fn lookup_equals_shows_both_values() {
+        let mut s = tracker_with_rules();
+        let rule = json!({"check": "lookupEquals", "key": "Service", "column": "Insul", "table": "Rules!A1:E4", "tableKey": "Service", "tableColumn": "Insulation"});
+        let r = check(&mut s, json!({"rules": [rule]}));
+        // T3 has I-9 where the table says I-2 for svc2; T5's svc3 maps to I-3, which matches.
+        assert_eq!(cells(&r, "lookupEquals"), ["Sheet1!F4"]);
+        let m = issue(&r, "lookupEquals", "Sheet1!F4")["message"].as_str().unwrap().to_string();
+        assert!(m.contains("I-9") && m.contains("I-2") && m.contains("Rules!A2:E4"), "{m}");
+        let blank_key = json!({"check": "lookupEquals", "key": "Rating", "column": "Insul", "table": "Rules!A1:E4", "tableKey": "Rating", "tableColumn": "Insulation"});
+        let r = check(&mut s, json!({"rules": [blank_key]}));
+        assert_eq!(r["notCheckedTotal"], 1, "the blank key is not checked");
+    }
+
+    #[test]
+    fn unreadable_table_gives_rule_not_run_with_the_reason() {
+        let mut s = tracker_with_rules();
+        for table in ["Nope!A1:C4", "A1:C4", "NoSuchTable"] {
+            let r = check(&mut s, json!({"rules": [{"check": "allowedCombination", "columns": ["Spec"], "table": table}]}));
+            assert_eq!(r["ruleTables"][0]["status"], "not run", "{table}");
+            assert!(r["ruleTables"][0]["reason"].as_str().unwrap().starts_with("rule not run:"), "{table}");
+            assert_eq!(r["total"], 0);
+        }
+        let r = check(
+            &mut s,
+            json!({"rules": [{"check": "allowedCombination", "columns": ["Spec"], "table": "Rules!A1:C4", "tableWorkbook": "Missing Book"}]}),
+        );
+        assert_eq!(r["ruleTables"][0]["status"], "not run");
+        let r = check(
+            &mut s,
+            json!({"rules": [{"check": "allowedCombination", "columns": ["Spec"], "tableColumns": ["Absent"], "table": "Rules!A1:C4"}]}),
+        );
+        assert!(r["ruleTables"][0]["reason"].as_str().unwrap().contains("Absent"));
+        // A rule that is wrong in itself is an error, not "not run".
+        assert!(
+            s.execute("data.qualityCheck", json!({"rules": [{"check": "allowedCombination", "columns": ["Nope"], "table": "Rules!A1:C4"}]})).is_err()
+        );
+        assert!(s.execute("data.qualityCheck", json!({"rules": [{"check": "allowedCombination", "table": "Rules!A1:C4"}]})).is_err());
+        assert!(s.execute("data.qualityCheck", json!({"rules": [{"check": "lookupEquals", "key": "Service", "table": "Rules!A1:E4"}]})).is_err());
+    }
+
+    #[test]
+    fn rule_table_may_be_in_another_open_workbook() {
+        let mut s = Session::new();
+        s.new_workbook();
+        s.execute("range.setValues", json!({"range": "A1", "parse": false, "values": [["Spec", "Size"], ["S-a", "6"], ["S-b", "2"]]})).unwrap();
+        let name = s.doc().unwrap().display_title();
+        s.new_workbook();
+        s.execute("range.setValues", json!({"range": "A1", "values": [["Spec", "Size"], ["S-a", "6"], ["S-a", "2"]]})).unwrap();
+        let rule = json!({"check": "allowedCombination", "columns": ["Spec", "Size"], "table": "Sheet1!A1:B3", "tableWorkbook": name});
+        let r = check(&mut s, json!({"rules": [rule]}));
+        assert_eq!(cells(&r, "allowedCombination"), ["Sheet1!A3"]);
+        assert!(r["ruleTables"][0]["range"].as_str().unwrap().starts_with(&format!("[{name}]")));
+    }
+
+    #[test]
+    fn a_large_rule_table_is_read_once_and_indexed() {
+        let mut rows = vec![json!(["Spec", "Size"])];
+        for i in 0..100_000 {
+            rows.push(json!([format!("S{}", i % 500), format!("{}", i / 500)]));
+        }
+        let mut s = book(json!([["Spec", "Size"], ["S1", "1"], ["S1", "2"], ["S2", "1"], ["S2", "x"]]));
+        s.execute("home.insertSheet", json!({"name": "Rules"})).unwrap();
+        s.execute("range.setValues", json!({"range": "Rules!A1", "values": rows, "parse": false})).unwrap();
+        s.execute("sheet.activate", json!({"sheet": "Sheet1"})).unwrap();
+        let combo = json!({"check": "allowedCombination", "columns": ["Spec", "Size"], "table": "Rules!A1:B100001"});
+        let lookup =
+            json!({"check": "lookupEquals", "key": "Spec", "column": "Size", "table": "Rules!A1:B100001", "tableKey": "Spec", "tableColumn": "Size"});
+        let r = check(&mut s, json!({"rules": [combo, lookup]}));
+        assert_eq!(r["ruleTables"][0]["rows"], 100_000);
+        assert_eq!(r["ruleTables"][0]["readAt"], r["ruleTables"][1]["readAt"], "one read serves both rules");
+        assert_eq!(cells(&r, "allowedCombination"), ["Sheet1!A5"], "only S2/x is absent");
     }
 }

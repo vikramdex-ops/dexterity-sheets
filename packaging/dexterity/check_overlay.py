@@ -58,6 +58,9 @@ HOOKS = [
     ("crates/ui-egui/src/lib.rs", "pub mod dex_ui;", "Dexterity UI module"),
     ("crates/ui-egui/tests/it/main.rs", "mod dex_parity;", "UI tests of the Dexterity additions"),
     ("crates/ui-egui/tests/it/main.rs", "mod dex_suite;", "UI tests of the office-suite links and notes"),
+    ("crates/ui-egui/tests/it/main.rs", "mod dex_project;", "UI tests of the project tag"),
+    ("crates/ui-egui/tests/it/main.rs", "mod dex_qc;", "UI tests of Quality Check profiles and the required-template check"),
+    ("crates/ui-egui/tests/it/main.rs", "mod dex_dexone;", "UI tests of live Dexterity One data"),
     ("crates/ui-egui/src/{tabs.rs,tabs/*.rs}", "crate::dex_ui::suite::notes_button(app, ui, &t);", "status bar: Notes (Slate or the notes pane)"),
     ("crates/ui-egui/src/{grid.rs,grid/*.rs}", "crate::dex_ui::suite::cell_menu(app, ui)", "cell menu: link to the cell, Connect, notes, Sleuth, Project Opener"),
     ("crates/ui-egui/src/{grid.rs,grid/*.rs}", "crate::dex_ui::suite::follow_link(app, target)", "links in cells to the office apps (allow-listed schemes only)"),
@@ -73,7 +76,12 @@ HOOKS = [
     ("crates/ui-egui/src/{ribbon.rs,ribbon/*.rs}", "crate::dex_ui::remove_arrows_button(app, ui);", "Formulas: Remove Arrows menu"),
     ("crates/ui-egui/src/{ribbon.rs,ribbon/*.rs}", '"data.clearValidationCircles"', "Data Validation menu: Clear Validation Circles"),
     ("crates/ui-egui/src/{ribbon.rs,ribbon/*.rs}", "crate::dex_ui::outline_buttons(app, ui);", "Data: Auto Outline and Clear Outline"),
+    ("crates/ui-egui/src/{ribbon.rs,ribbon/*.rs}", "crate::dex_ui::dexone::get_data_buttons(app, ui);", "Data: From Dexterity One and Refresh next to Get Data"),
     ("crates/ui-egui/src/{ribbon.rs,ribbon/*.rs}", "crate::dex_ui::focus_cell_button(app, ui);", "View: Focus Cell"),
+    # Guarded tracker columns (crates/engine/src/cmd/dex/tracker.rs, dex_ui/tracker.rs): the check
+    # needs the regex crate (Pattern columns), and the column header menu offers the dialog.
+    ("crates/engine/Cargo.toml", "regex = { workspace = true }", "Tracker Column: Pattern columns use the regex crate"),
+    ("crates/ui-egui/src/{grid.rs,grid/*.rs}", '("Tracker Column…", "tracker.setColumn")', "column header menu: Tracker Column…"),
     # Highlight Row/Column (crates/ui-egui/src/dex_ui/highlight.rs): one setting, painted by us.
     ("crates/ui-egui/src/{grid.rs,grid/*.rs}", "crate::dex_ui::highlight::upstream_row(app, sel.active.row)", "GridCraft's own row band gives way to Highlight Row/Column (no band painted twice)"),
     ("crates/ui-egui/src/{grid.rs,grid/*.rs}", "crate::dex_ui::highlight::paint_headers(&painter, &geo, sh, app, &quads);", "Highlight Row/Column: the highlighted headers tinted stronger"),
@@ -110,6 +118,8 @@ HOOKS = [
     ("crates/ui-egui/src/{ribbon.rs,ribbon/*.rs}", "crate::dex_ui::tools::auditing_buttons(app, ui)", "Formulas: Diagnostics and Explain Error"),
     ("crates/ui-egui/src/{ribbon.rs,ribbon/*.rs}", "crate::dex_ui::tools::review_buttons(app, ui);", "Review: Compare Files and Quality Check"),
     ("crates/ui-egui/src/backstage.rs", "crate::dex_ui::templates::new_page(app, ui, &mut out.close);", "File › New: office and personal templates"),
+    ("crates/ui-egui/src/backstage.rs", "crate::dex_ui::mytrackers::home_section(app, ui, &mut out.page, &mut out.close);", "File › Home: My trackers (due items, watched changes, Quality Check, changes since you last opened) above Recent"),
+    ("crates/ui-egui/src/backstage.rs", "crate::dex_ui::project::info_row(app, ui);", "File › Info: the project tag with the job numbers the folder path and Project Opener suggest"),
     ("crates/ui-egui/src/{ribbon.rs,ribbon/*.rs}", "crate::dex_ui::releases::help_buttons(app, ui);", "Automate: What's New, Report a Problem, Roll Back, Recover Unsaved Work"),
     ("crates/ui-egui/src/{tabs.rs,tabs/*.rs}", "crate::dex_ui::people::status_button(app, ui);", "status bar: the Connect quick panel at the far left"),
     ("crates/ui-egui/src/formula_bar.rs", "crate::dex_ui::mention::editor_keys(ui, id, &mut ed.text, ed.caret)", "cell editor: keys of the @mention list"),
