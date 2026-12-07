@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <sub><!-- dex:release -->Version <b>1.8.0</b> · 5 December 2026 · based on GridCraft 0.19.1<!-- /dex:release --> · Windows 10 and 11 · no administrator rights needed · updates itself</sub>
+  <sub><!-- dex:release -->Version <b>1.9.0</b> · 7 December 2026 · based on GridCraft 0.20.0<!-- /dex:release --> · Windows 10 and 11 · no administrator rights needed · updates itself</sub>
 </p>
 
 <p align="center">
@@ -108,14 +108,14 @@
 ## What's new
 
 <!-- dex:whatsnew -->
-- Quality Check can now read your own rules tables: Review > Quality Rules checks that a row's Spec, Size and Rating (or any columns you pick) exist together in a table of allowed rows, or that a column equals the table's value for the row's key. A blank cell is reported as not checked, texts are compared exactly, the result shows the table range and when it was read, and a table that cannot be read says why the rule did not run.
-- **Morning digest of overdue items, with Nudge:** in Notifications › Settings › Morning digest you can ask for one notice each morning (default 09:30 on the office server's clock, which is not necessarily this PC's) listing what is overdue: assigned cells in spreadsheets you created or assigned from, and overdue items found by the automation rules of spreadsheets you created, grouped by person with Go to cell on each. Nothing overdue means no notice. **Nudge** next to a person opens Dexterity Connect's share dialog with their list; nothing is sent until you press Share there, and Nudge is greyed out, with the reason, when Dexterity Connect is not installed.
-- Review › Versions › Mark as issued…: keep a shared workbook as it is now as an issued version, with a label such as "Rev B · IFC · 4 Dec". The server records who marked it and when, and everyone who opens the Versions pane sees it. View-only people cannot mark one. Older apps keep working: they simply do not show the mark.
-- Review › Changes Since Issue: compare the sheet with an issued version (the newest by default) or, for a workbook that is not shared, with a saved file. Pick the key column and it lists the rows added, removed and changed, each with Go to cell. A changed key shows as one removed and one added row, with "possibly renamed" when every other column matches; the two rows are never merged for you. A blank or repeated key stops the comparison and lists the rows. Tick "Also write a copy of the sheet with a Δ column" for a copy marked New, Changed: <columns> or Deleted, whose header names the baseline and its time, ready for the client export.
-- Data › Cross-check with Report…: compare a tracker range with a CSV or XLSX report from PDS, E3D or SP3D on a key column. It lists the rows only in the tracker, only in the report, and the cells that differ with both values as written (nothing is converted, so 6" and 150 show as different), each with Go to cell. Columns are paired by header name and can be changed; the pairing is saved in the spreadsheet per report type, so next week's report needs no re-pairing. A blank or repeated key stops the comparison and lists the rows. Export to sheet writes the result to a new sheet.
-- Review › What Moved: for the open shared workbook, how many rows changed status in a period (since Monday, last 7 or 30 days), for each guarded Status column: for example "14 → IFC, 3 IFC → Open (reopened), 5 newly overdue". Every count opens to its rows with a link to the cell, who changed it and when; Export writes the same rows into a new sheet. A row is newly overdue when its date fell in the period and its status is not the last value of the list; the window says so. A change made before the column was guarded still counts and is marked "before guard". A change that was undone shows as two changes. The office server counts it and keeps an answer for ten minutes. Needs a shared workbook and a guarded Status column.
+- **Now built on GridCraft 0.20.0** (was 0.19.1): 53 changes from official GridCraft are in this version. The newest are below; the release notes on GitHub list them all.
+- From GridCraft: XLSX: keep a table's query table on save
+- From GridCraft: View: dashed page breaks in Normal view, turned on by Page Break Preview and in Options
+- From GridCraft: README: install on Gentoo from the ::snakebyte overlay
+- From GridCraft: Sheet protection: a line is locked only by a format it has
+- From GridCraft: Charts: add Pareto charts
 
-[Everything in 1.8.0](https://github.com/vikramdex-ops/dexterity-sheets/releases/tag/v1.8.0) and 8 more.
+[Everything in 1.9.0](https://github.com/vikramdex-ops/dexterity-sheets/releases/tag/v1.9.0) and 3 more.
 <!-- /dex:whatsnew -->
 
 Dexterity Sheets is built on the open-source [GridCraft](https://github.com/storytold/gridcraft)

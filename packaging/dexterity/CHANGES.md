@@ -9,6 +9,8 @@ its newest changes); the release notes on GitHub list every one of them with its
 
 ## Unreleased
 
+## 1.9.0 · 7 December 2026
+
 - **Now built on GridCraft 0.20.0** (was 0.19.1): 53 changes from official GridCraft are in this version. The newest are below; the release notes on GitHub list them all.
 - From GridCraft: XLSX: keep a table's query table on save
 - From GridCraft: View: dashed page breaks in Normal view, turned on by Page Break Preview and in Options
