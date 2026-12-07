@@ -486,6 +486,7 @@ fn put_table(sh: &mut gridcraft_model::Sheet, name: &str, id: u32, range: RangeR
             totals_label: None,
             formula: None,
             unique_name: None,
+            query_field_id: None,
             xml: None,
         })
     };
@@ -512,6 +513,7 @@ fn put_table(sh: &mut gridcraft_model::Sheet, name: &str, id: u32, range: RangeR
         filter: vec![],
         table_type: None,
         connection_id: None,
+        query_table: None,
     });
 }
 
