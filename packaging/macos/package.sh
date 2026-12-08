@@ -115,9 +115,20 @@ notarize() {
 echo "==> assembling $APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 # Executable and icon carry the display name (CFBundleExecutable / CFBundleIconFile).
+<<<<<<< Dexterity Sheets
 # Dexterity Sheets: cargo builds DexteritySheets; the bundle's executable name is unchanged.
 cp "$WORK/bin/DexteritySheets" "$APP/Contents/MacOS/GridCraft"
 cp "$ROOT/assets/app-icon/dexterity-sheets.icns" "$APP/Contents/Resources/GridCraft.icns"
+||||||| before
+cp "$WORK/bin/gridcraft" "$APP/Contents/MacOS/GridCraft"
+cp "$ROOT/assets/app-icon/gridcraft.icns" "$APP/Contents/Resources/GridCraft.icns"
+=======
+cp "$WORK/bin/gridcraft" "$APP/Contents/MacOS/GridCraft"
+# The CLI too, beside the app: the ArtCraft Launcher finds `gridcraft-cli` next to the app's
+# executable and registers `gridcraft-cli mcp` for agents.
+cp "$WORK/bin/gridcraft-cli" "$APP/Contents/MacOS/gridcraft-cli"
+cp "$ROOT/assets/app-icon/gridcraft.icns" "$APP/Contents/Resources/GridCraft.icns"
+>>>>>>> official GridCraft
 # Bundled dependency font notices are installed before the app is signed.
 cp "$ROOT/NOTICE" "$ROOT/ATTRIBUTION.md" "$APP/Contents/Resources/"
 # Licences of the embedded craft-fonts fonts (only when built with CRAFT_FONTS_DIR).
@@ -129,7 +140,8 @@ plutil -lint "$APP/Contents/Info.plist"
 printf 'APPL????' >"$APP/Contents/PkgInfo"
 
 # Sign inside-out: nested code first, then the bundle itself (no --deep on the final signature).
-# Today the only nested code is the main executable; frameworks/helpers would be signed here too.
+# The bundled CLI is nested executable code; sign it before sealing the app bundle.
+sign --options runtime --identifier ai.storyteller.gridcraft-cli "$APP/Contents/MacOS/gridcraft-cli"
 sign --options runtime --entitlements "$HERE/entitlements.plist" "$APP/Contents/MacOS/GridCraft"
 sign --options runtime --entitlements "$HERE/entitlements.plist" "$APP"
 codesign --verify --strict --deep --verbose=2 "$APP"

@@ -11,6 +11,7 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 
 fn default_config_dir(platform: &str, env: &impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
+<<<<<<< Dexterity Sheets
     match platform {
         "macos" => env("HOME").map(|h| PathBuf::from(h).join("Library/Application Support/Dexterity Sheets")),
         "windows" => env("APPDATA").map(|a| PathBuf::from(a).join("Dexterity Sheets")),
@@ -20,6 +21,20 @@ fn default_config_dir(platform: &str, env: &impl Fn(&str) -> Option<OsString>) -
             .or_else(|| env("HOME").map(|h| PathBuf::from(h).join(".config")))
             .map(|c| c.join("dexterity-sheets")),
     }
+||||||| before
+    match platform {
+        "macos" => env("HOME").map(|h| PathBuf::from(h).join("Library/Application Support/GridCraft")),
+        "windows" => env("APPDATA").map(|a| PathBuf::from(a).join("GridCraft")),
+        _ => env("XDG_CONFIG_HOME")
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+            .or_else(|| env("HOME").map(|h| PathBuf::from(h).join(".config")))
+            .map(|c| c.join("gridcraft")),
+    }
+=======
+    // Shared with `gridcraft-cli mcp`, which finds the open window's agent connection there.
+    gridcraft_mcp::agents::settings_dir_for(platform, env)
+>>>>>>> official GridCraft
 }
 
 /// The folder the settings and the log files live in.
