@@ -2982,6 +2982,7 @@ dependencies = [
  "pollster 1.0.1",
  "rfd",
  "serde_json",
+ "windows-registry",
  "winit",
  "winresource",
  "winsafe",
@@ -3022,6 +3023,23 @@ dependencies = [
  "log",
  "quick-xml 0.42.0",
  "serde_json",
+ "zip",
+]
+
+[[package]]
+name = "gridcraft-collab"
+version = "0.20.0"
+dependencies = [
+ "chrono",
+ "flate2",
+ "getrandom 0.3.4",
+ "gridcraft-engine",
+ "log",
+ "ring",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "ureq",
  "zip",
 ]
 
@@ -3067,6 +3085,7 @@ dependencies = [
  "gridcraft-xlsx",
  "image",
  "log",
+ "regex",
  "serde",
  "serde_json",
  "tempfile",
@@ -3162,9 +3181,41 @@ dependencies = [
 ]
 
 [[package]]
+name = "gridcraft-server"
+version = "0.20.0"
+dependencies = [
+ "chrono",
+ "gridcraft-collab",
+ "log",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "windows-service",
+]
+
+[[package]]
+name = "gridcraft-server-manager"
+version = "0.20.0"
+dependencies = [
+ "chrono",
+ "eframe",
+ "egui",
+ "gridcraft-collab",
+ "gridcraft-engine",
+ "image",
+ "rfd",
+ "serde_json",
+ "windows-service",
+ "winresource",
+ "zip",
+]
+
+[[package]]
 name = "gridcraft-ui-egui"
 version = "0.20.0"
 dependencies = [
+ "chrono",
  "craft-automation",
  "craft-behavior",
  "craft-control",
@@ -3180,12 +3231,14 @@ dependencies = [
  "egui_kittest",
  "epaint_default_fonts",
  "gridcraft-chart",
+ "gridcraft-collab",
  "gridcraft-engine",
  "gridcraft-xlsx",
  "image",
  "log",
  "serde",
  "serde_json",
+ "sha2 0.11.1",
  "skrifa 0.44.0",
  "sys-locale",
  "toml",
@@ -8044,6 +8097,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7781fa89eaf60850ac3d2da7af8e5242a5ea78d1a11c49bf2910bb5a73853eb5"
 dependencies = [
  "windows-link",
+]
+
+[[package]]
+name = "windows-service"
+version = "0.8.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "857224b3b211c6f3616921f081ee54721ee3ad2ace2fac6a6337e032f7b4dcf2"
+dependencies = [
+ "bitflags 2.13.2",
+ "widestring",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

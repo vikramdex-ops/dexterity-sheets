@@ -9,6 +9,10 @@ its newest changes); the release notes on GitHub list every one of them with its
 
 ## Unreleased
 
+- More fixes and improvements from official GridCraft (still GridCraft 0.20.0): 23 changes, the newest below. The release notes on GitHub list them all.
+- From GridCraft: CSV: regression tests for delimiter detection on ties, wide first records and sparse exports
+- From GridCraft: feat(automation): agents, control channel and confinement the same as in every Craft app (MCP batch)
+
 ## 1.9.0 · 7 December 2026
 
 - **Now built on GridCraft 0.20.0** (was 0.19.1): 53 changes from official GridCraft are in this version. The newest are below; the release notes on GitHub list them all.
