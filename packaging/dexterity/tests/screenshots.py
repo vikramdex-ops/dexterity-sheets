@@ -24,6 +24,10 @@ APP = os.path.join(REL, "DexteritySheets.exe")
 SERVER = os.path.join(REL, "DexSheetsServer.exe")
 OUT = os.path.abspath(os.environ.get("DEXSHEETS_SHOTS_OUT") or os.path.join("docs", "images"))
 FRAMES = os.path.abspath(os.environ.get("DEXSHEETS_FRAMES_OUT") or os.path.join("tests", "out", "demo-frames"))
+# Since GridCraft's control server moved into the framework (after 0.20.0) a control token is 64 hex
+# characters, and file requests (open, save, screenshot) are confined to the automation roots the
+# launch names: every file the test touches lives under one such folder.
+FILES = os.path.realpath(tempfile.mkdtemp(prefix="dexsheets-shots-files-"))
 PORT = 47920
 W, H = 1440, 860
 procs = []
@@ -31,7 +35,7 @@ procs = []
 
 class App:
     def __init__(self, port, args=(), who="vikram"):
-        token = f"shots-token-{port}-abcdef"
+        token = f"{port:08x}" * 8
         # A profile of its own (device key, settings, recovery copies), never the developer's,
         # signed in as the Windows account `who` (no domain).
         profile = tempfile.mkdtemp(prefix=f"dexsheets-shots-{who}-")
@@ -39,7 +43,8 @@ class App:
         env.pop("USERDOMAIN", None)
         os.makedirs(env["LOCALAPPDATA"])
         os.makedirs(env["APPDATA"])
-        self.proc = subprocess.Popen([APP, "--control", str(port), *args], env=env)
+        roots = ["--automation-read-root", FILES, "--automation-write-root", FILES]
+        self.proc = subprocess.Popen([APP, "--control", str(port), *roots, *args], env=env)
         procs.append(self.proc)
         end = time.time() + 60
         while True:
@@ -71,12 +76,15 @@ class App:
     def shot(self, name, settle=1.2, folder=None):
         time.sleep(settle)
         path = os.path.join(folder or OUT, name)
+        # Captured inside the automation root, then copied to where it is wanted.
+        inside = os.path.join(FILES, name)
         for _ in range(12):
             try:
-                self.call("ui.screenshot", {"path": path})
+                self.call("ui.screenshot", {"path": inside})
+                shutil.copyfile(inside, path)
                 print("saved", path, flush=True)
                 return
-            except RuntimeError:
+            except (RuntimeError, OSError):
                 time.sleep(0.5)
         print("FAILED", name, flush=True)
 
@@ -97,7 +105,7 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     shutil.rmtree(FRAMES, ignore_errors=True)
     os.makedirs(FRAMES)
-    data = tempfile.mkdtemp(prefix="dexsheets-shots-")
+    data = tempfile.mkdtemp(prefix="dexsheets-shots-", dir=FILES)
     try:
         # No accounts: Vikram is made the administrator by Windows account; the others are
         # trusted on first use.

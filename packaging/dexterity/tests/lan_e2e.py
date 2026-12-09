@@ -25,6 +25,10 @@ PORT = 47900
 # Rahul's PC is in the DDS domain: the server keys people by their account in lower case.
 RAHUL = "dds\\rahul"
 OUT = os.environ.get("E2E_OUT", os.path.join(os.getcwd(), "tests", "out"))
+# Since GridCraft's control server moved into the framework (after 0.20.0) a control token is 64 hex
+# characters, and file requests (open, save, screenshot) are confined to the automation roots the
+# launch names: every file the test touches lives under one such folder.
+FILES = os.path.realpath(tempfile.mkdtemp(prefix="dexsheets-e2e-files-"))
 results = []
 
 
@@ -57,7 +61,8 @@ class App:
             env.pop("USERDOMAIN", None)
         os.makedirs(env["LOCALAPPDATA"])
         os.makedirs(env["APPDATA"])
-        self.proc = subprocess.Popen([APP, "--control", str(port)], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        roots = ["--automation-read-root", FILES, "--automation-write-root", FILES]
+        self.proc = subprocess.Popen([APP, "--control", str(port), *roots], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.sock = None
         self.n = 0
         deadline = time.time() + 60
@@ -97,10 +102,14 @@ class App:
         return self.run("collab.status")
 
     def shot(self, path):
+        # Captured inside the automation root, then copied to where it is wanted.
+        inside = os.path.join(FILES, os.path.basename(path))
         for _ in range(10):
             try:
-                return self.call("ui.screenshot", {"path": path})
-            except RuntimeError:
+                r = self.call("ui.screenshot", {"path": inside})
+                shutil.copyfile(inside, path)
+                return r
+            except (RuntimeError, OSError):
                 time.sleep(0.5)
         return None
 
@@ -220,7 +229,7 @@ def blank_share_regression(a, b, data):
 
 def shared_files(a, b, c, data):
     """Sharing a workbook from wherever it is saved: the file keeps everyone's edits."""
-    job = tempfile.mkdtemp(prefix="Job 12 ")
+    job = tempfile.mkdtemp(prefix="Job 12 ", dir=FILES)
     line = os.path.join(job, "Line list.xlsx")
     a.run("file.new")
     a.run("cell.set", cell="A1", input="Line No")
@@ -362,9 +371,9 @@ def main():
     time.sleep(1.0)
     apps = []
     try:
-        a = App(7981, "e2e-token-aaaaaaaaaaaa", "vikram")
-        b = App(7982, "e2e-token-bbbbbbbbbbbb", "anita")
-        c = App(7983, "e2e-token-cccccccccccc", "rahul", domain="DDS")
+        a = App(7981, "a" * 64, "vikram")
+        b = App(7982, "b" * 64, "anita")
+        c = App(7983, "c" * 64, "rahul", domain="DDS")
         apps = [a, b, c]
         server = f"127.0.0.1:{PORT}"
 

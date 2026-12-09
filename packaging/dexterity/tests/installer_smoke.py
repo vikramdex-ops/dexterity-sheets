@@ -82,7 +82,7 @@ def exercise(label, command, version, folder, logs):
     menu = os.path.join(os.environ["APPDATA"], "Microsoft", "Windows", "Start Menu", "Programs")
     check(f"{label}: Start Menu shortcut", bool(glob.glob(os.path.join(menu, "**", "Dexterity Sheets*.lnk"), recursive=True)))
     if os.path.isfile(exe):
-        port, token = 7961, "installer-smoke-token-0123456789"
+        port, token = 7961, "5e0c" * 16  # 64 hex characters, as the control server requires
         app = subprocess.Popen([exe, "--sample", "sales", "--control", str(port)], env=dict(os.environ, GRIDCRAFT_CONTROL_TOKEN=token))
         try:
             call = wait(lambda: control(port, token), 90)

@@ -93,7 +93,7 @@ def main():
         f.write("Test release notes: faster sync, fixes.")
     srv = subprocess.Popen([SERVER, "--data", DATA, "--port", str(PORT), "--name", "Update test"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     time.sleep(1.5)
-    token = "update-test-token-123456"
+    token = "7e57" * 16  # 64 hex characters, as the control server requires
     # A profile of its own: the device key, settings and recovery copies stay in the work folder.
     profile = os.path.join(WORK, "profile")
     env = dict(os.environ, GRIDCRAFT_CONTROL_TOKEN=token, LOCALAPPDATA=os.path.join(profile, "Local"), APPDATA=os.path.join(profile, "Roaming"))
