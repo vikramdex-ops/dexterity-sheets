@@ -680,7 +680,9 @@ fn csv_save_keeps_imported_trailing_fields_until_columns_are_deleted() {
     s.execute("file.open", json!({"name": "source.csv", "base64": crate::io::base64_encode(SOURCE.as_bytes())})).unwrap();
     let save = |s: &mut Session, format| {
         let reply = s.execute("file.saveBytes", json!({"format": format})).unwrap();
-        String::from_utf8(crate::io::base64_decode(reply["base64"].as_str().unwrap()).unwrap()).unwrap()
+        let text = String::from_utf8(crate::io::base64_decode(reply["base64"].as_str().unwrap()).unwrap()).unwrap();
+        // Dexterity Sheets: saved text starts with a byte order mark (Excel's CSV UTF-8).
+        text.strip_prefix('\u{FEFF}').expect("byte order mark").to_string()
     };
     s.execute("cell.set", json!({"cell": "A2", "input": "EDITADO"})).unwrap();
     assert_eq!(save(&mut s, "csv"), "First;Second;\r\nEDITADO;keep;\r\n");
@@ -705,7 +707,7 @@ fn csv_save_keeps_imported_trailing_fields_until_columns_are_deleted() {
 fn csv_save_keeps_empty_trailing_fields_when_the_first_value_is_entered() {
     use crate::io::{base64_decode, base64_encode};
 
-    for (source, min_columns, expected) in [(";;\r\n", 3, "x;;\r\n"), ("\r\n", 0, "x\r\n"), ("", 0, "x\r\n")] {
+    for (source, min_columns, expected) in [(";;\r\n", 3, "\u{FEFF}x;;\r\n"), ("\r\n", 0, "\u{FEFF}x\r\n"), ("", 0, "\u{FEFF}x\r\n")] {
         let mut s = s();
         s.execute("file.open", json!({"name": "source.csv", "base64": base64_encode(source.as_bytes())})).unwrap();
         let sheet = s.doc().unwrap().wb.active().unwrap();

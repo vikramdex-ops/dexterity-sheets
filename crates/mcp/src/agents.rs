@@ -48,13 +48,13 @@ const MAX_SETTINGS_FILE: u64 = 64 * 1024;
 /// `prefs.json` and its agent files there; `gridcraft-cli mcp` looks for the open window there.
 pub fn settings_dir_for(platform: &str, env: &impl Fn(&str) -> Option<std::ffi::OsString>) -> Option<PathBuf> {
     match platform {
-        "macos" => env("HOME").map(|h| PathBuf::from(h).join("Library/Application Support/GridCraft")),
-        "windows" => env("APPDATA").map(|a| PathBuf::from(a).join("GridCraft")),
+        "macos" => env("HOME").map(|h| PathBuf::from(h).join("Library/Application Support/Dexterity Sheets")),
+        "windows" => env("APPDATA").map(|a| PathBuf::from(a).join("Dexterity Sheets")),
         _ => env("XDG_CONFIG_HOME")
             .filter(|v| !v.is_empty())
             .map(PathBuf::from)
             .or_else(|| env("HOME").map(|h| PathBuf::from(h).join(".config")))
-            .map(|c| c.join("gridcraft")),
+            .map(|c| c.join("dexterity-sheets")),
     }
 }
 

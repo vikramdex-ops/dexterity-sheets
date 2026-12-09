@@ -382,6 +382,13 @@ replace(MAIN, '.map(|c| c.join("gridcraft"))', '.map(|c| c.join("dexterity-sheet
 # Since GridCraft 0.19 the settings folder is resolved in app_dirs.rs (code and its tests).
 if os.path.exists(os.path.join(ROOT, "apps/gridcraft/src/app_dirs.rs")):
     replace("apps/gridcraft/src/app_dirs.rs", '.join("gridcraft")', '.join("dexterity-sheets")', required=False)
+# Since GridCraft 0.21 app_dirs.rs asks gridcraft_mcp for that folder (`gridcraft-cli mcp` finds the
+# open window there), so the window and the CLI both use Dexterity Sheets' own folder.
+AGENTS = "crates/mcp/src/agents.rs"
+if os.path.exists(os.path.join(ROOT, AGENTS)):
+    replace(AGENTS, 'join("Library/Application Support/GridCraft")', 'join("Library/Application Support/Dexterity Sheets")', required=False)
+    replace(AGENTS, 'PathBuf::from(a).join("GridCraft")', 'PathBuf::from(a).join("Dexterity Sheets")', required=False)
+    replace(AGENTS, '.map(|c| c.join("gridcraft")),', '.map(|c| c.join("dexterity-sheets")),', required=False)
 replace(MAIN, "//! GridCraft desktop app.\n", "//! Dexterity Sheets desktop app (GridCraft-based; the binary is `DexteritySheets`).\n", required=False)
 replace(MAIN, "//! Usage: `gridcraft [", "//! Usage: `DexteritySheets [", required=False)
 for p in glob.glob(os.path.join(ROOT, UI, "ribbon", "*.rs")):
@@ -580,7 +587,24 @@ replace(
     CSV,
     "    write_delimited(sheet, b'\\t', MAX_CSV_BYTES, false, cell_text)\n",
     "    write_delimited(sheet, b'\\t', MAX_CSV_BYTES, false, cell_text).map(dex::with_bom)\n",
+    required=False,
 )
+# GridCraft 0.21 gave `write_delimited` a minimum column count, and Save As CSV now goes through
+# `write_csv_with_min_columns` (empty trailing fields of an opened CSV are kept): both get the mark.
+replace(
+    CSV,
+    "    write_delimited(sheet, b'\\t', MAX_CSV_BYTES, false, 0, cell_text)\n",
+    "    write_delimited(sheet, b'\\t', MAX_CSV_BYTES, false, 0, cell_text).map(dex::with_bom)\n",
+    required=False,
+)
+replace(
+    CSV,
+    "    write_delimited(sheet, delimiter, MAX_CSV_BYTES, true, min_columns.min(MAX_COLS), cell_text)\n",
+    "    write_delimited(sheet, delimiter, MAX_CSV_BYTES, true, min_columns.min(MAX_COLS), cell_text).map(dex::with_bom)\n",
+    required=False,
+)
+if "dex::with_bom" not in read(CSV).split("pub fn write_tsv", 1)[-1].split("\n}\n", 1)[0]:
+    problems.append(f"{CSV}: write_tsv no longer adds the byte order mark (rule text not found)")
 # Upstream's tests of the `sep=` line, with the byte order mark Dexterity's saved text starts with.
 csv_tests = "crates/xlsx/src/tests/csv_tests.rs"
 s = read(csv_tests)
@@ -922,6 +946,10 @@ pairs = [
     ('assert_eq!(saved, b"sep=,\\r\\na;b;c,d;e;f\\r\\n");', 'assert_eq!(saved, b"\\xEF\\xBB\\xBFsep=,\\r\\na;b;c,d;e;f\\r\\n");'),
     ('assert_eq!(saved, b"sep=;\\r\\nx\\r\\n");', 'assert_eq!(saved, b"\\xEF\\xBB\\xBFsep=;\\r\\nx\\r\\n");'),
     ('assert_eq!(csv, b"sep=,\\r\\nsep=;\\r\\nx\\r\\n");', 'assert_eq!(csv, b"\\xEF\\xBB\\xBFsep=,\\r\\nsep=;\\r\\nx\\r\\n");'),
+    # GridCraft 0.21's test of a saved CSV's used bounds (opened files and fresh exports).
+    ('assert_eq!(save_bytes(&wb, "source.csv").unwrap(), source.as_bytes());', 'assert_eq!(save_bytes(&wb, "source.csv").unwrap(), format!("\\u{FEFF}{source}").as_bytes());'),
+    ('assert_eq!(save_bytes(&fresh, "fresh.csv").unwrap(), b"a,,c\\r\\n");', 'assert_eq!(save_bytes(&fresh, "fresh.csv").unwrap(), b"\\xEF\\xBB\\xBFa,,c\\r\\n");'),
+    ('assert_eq!(save_bytes(&fresh, "fresh.tsv").unwrap(), b"a\\t\\tc\\r\\n");', 'assert_eq!(save_bytes(&fresh, "fresh.tsv").unwrap(), b"\\xEF\\xBB\\xBFa\\t\\tc\\r\\n");'),
 ]
 for old, new in pairs:
     if new not in s and old in s:
@@ -933,6 +961,37 @@ if "let bom = |s: &str|" not in s and "bom(CUT_LIST)" in s:
         1,
     )
 write(io_tests, s)
+# GridCraft 0.21's tests of empty trailing fields in a saved CSV (crates/engine/src/tests.rs): the
+# saved text starts with Dexterity's byte order mark, then upstream's expected text.
+engine_tests = f"{E}/tests.rs"
+s = read(engine_tests)
+for old, new in [
+    (
+        '        String::from_utf8(crate::io::base64_decode(reply["base64"].as_str().unwrap()).unwrap()).unwrap()\n    };\n    s.execute("cell.set", json!({"cell": "A2", "input": "EDITADO"})).unwrap();\n',
+        '        let text = String::from_utf8(crate::io::base64_decode(reply["base64"].as_str().unwrap()).unwrap()).unwrap();\n'
+        '        // Dexterity Sheets: saved text starts with a byte order mark (Excel\'s CSV UTF-8).\n'
+        '        text.strip_prefix(\'\\u{FEFF}\').expect("byte order mark").to_string()\n    };\n    s.execute("cell.set", json!({"cell": "A2", "input": "EDITADO"})).unwrap();\n',
+    ),
+    (
+        '[(";;\\r\\n", 3, "x;;\\r\\n"), ("\\r\\n", 0, "x\\r\\n"), ("", 0, "x\\r\\n")]',
+        '[(";;\\r\\n", 3, "\\u{FEFF}x;;\\r\\n"), ("\\r\\n", 0, "\\u{FEFF}x\\r\\n"), ("", 0, "\\u{FEFF}x\\r\\n")]',
+    ),
+]:
+    if new not in s and old in s:
+        s = s.replace(old, new, 1)
+write(engine_tests, s)
+
+# ---- macOS packaging: the bundle holds DexteritySheets and Dexterity's icon ---------------------
+MAC = "packaging/macos/package.sh"
+if os.path.exists(os.path.join(ROOT, MAC)):
+    replace(
+        MAC,
+        'cp "$WORK/bin/gridcraft" "$APP/Contents/MacOS/GridCraft"\n',
+        '# Dexterity Sheets: cargo builds DexteritySheets; the bundle\'s executable name is unchanged.\n'
+        'cp "$WORK/bin/DexteritySheets" "$APP/Contents/MacOS/GridCraft"\n',
+        required=False,
+    )
+    replace(MAC, '"$ROOT/assets/app-icon/gridcraft.icns"', '"$ROOT/assets/app-icon/dexterity-sheets.icns"', required=False)
 
 # ---- Windows packaging: the app's executable is DexteritySheets.exe ----------------------------
 # A new upstream line naming gridcraft.exe (the nightly-identity check in package.ps1) failed the

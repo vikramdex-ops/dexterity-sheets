@@ -445,20 +445,14 @@ pub fn write_csv_with_min_columns(
     min_columns: u32,
     cell_text: impl FnMut(CellRef) -> String,
 ) -> Result<Vec<u8>, IoError> {
-    write_delimited(sheet, delimiter, MAX_CSV_BYTES, true, min_columns.min(MAX_COLS), cell_text)
+    write_delimited(sheet, delimiter, MAX_CSV_BYTES, true, min_columns.min(MAX_COLS), cell_text).map(dex::with_bom)
 }
 
 /// The sheet as tab-separated text (`.tsv`, `.txt`), like [`write_csv`] with tabs. Such a file is
 /// read with tabs given, never by detection, so a first cell like `sep=;` stays data without the
 /// `sep=` line a CSV needs: that line would come back as an extra row.
 pub fn write_tsv(sheet: &Sheet, cell_text: impl FnMut(CellRef) -> String) -> Result<Vec<u8>, IoError> {
-<<<<<<< Dexterity Sheets
-    write_delimited(sheet, b'\t', MAX_CSV_BYTES, false, cell_text).map(dex::with_bom)
-||||||| before
-    write_delimited(sheet, b'\t', MAX_CSV_BYTES, false, cell_text)
-=======
-    write_delimited(sheet, b'\t', MAX_CSV_BYTES, false, 0, cell_text)
->>>>>>> official GridCraft
+    write_delimited(sheet, b'\t', MAX_CSV_BYTES, false, 0, cell_text).map(dex::with_bom)
 }
 
 /// [`write_csv_limited`], and with `sep_guard` a first row that reads as a `sep=` line gets one.

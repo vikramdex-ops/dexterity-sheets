@@ -115,20 +115,12 @@ notarize() {
 echo "==> assembling $APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 # Executable and icon carry the display name (CFBundleExecutable / CFBundleIconFile).
-<<<<<<< Dexterity Sheets
 # Dexterity Sheets: cargo builds DexteritySheets; the bundle's executable name is unchanged.
 cp "$WORK/bin/DexteritySheets" "$APP/Contents/MacOS/GridCraft"
-cp "$ROOT/assets/app-icon/dexterity-sheets.icns" "$APP/Contents/Resources/GridCraft.icns"
-||||||| before
-cp "$WORK/bin/gridcraft" "$APP/Contents/MacOS/GridCraft"
-cp "$ROOT/assets/app-icon/gridcraft.icns" "$APP/Contents/Resources/GridCraft.icns"
-=======
-cp "$WORK/bin/gridcraft" "$APP/Contents/MacOS/GridCraft"
 # The CLI too, beside the app: the ArtCraft Launcher finds `gridcraft-cli` next to the app's
 # executable and registers `gridcraft-cli mcp` for agents.
 cp "$WORK/bin/gridcraft-cli" "$APP/Contents/MacOS/gridcraft-cli"
-cp "$ROOT/assets/app-icon/gridcraft.icns" "$APP/Contents/Resources/GridCraft.icns"
->>>>>>> official GridCraft
+cp "$ROOT/assets/app-icon/dexterity-sheets.icns" "$APP/Contents/Resources/GridCraft.icns"
 # Bundled dependency font notices are installed before the app is signed.
 cp "$ROOT/NOTICE" "$ROOT/ATTRIBUTION.md" "$APP/Contents/Resources/"
 # Licences of the embedded craft-fonts fonts (only when built with CRAFT_FONTS_DIR).

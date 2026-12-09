@@ -615,14 +615,14 @@ fn csv_without_trailing_fields_and_fresh_exports_keep_their_used_bounds() {
 
     for source in ["a;b\r\nc;d\r\n", "a;;b\r\nc;;d\r\n"] {
         let (wb, _) = open_bytes("source.csv", source.as_bytes()).unwrap();
-        assert_eq!(save_bytes(&wb, "source.csv").unwrap(), source.as_bytes());
+        assert_eq!(save_bytes(&wb, "source.csv").unwrap(), format!("\u{FEFF}{source}").as_bytes());
     }
     let mut fresh = Workbook::new();
     let sh = fresh.sheet_mut(0).unwrap();
     sh.set_value(CellRef::new(0, 0), Value::text("a"));
     sh.set_value(CellRef::new(0, 2), Value::text("c"));
-    assert_eq!(save_bytes(&fresh, "fresh.csv").unwrap(), b"a,,c\r\n");
-    assert_eq!(save_bytes(&fresh, "fresh.tsv").unwrap(), b"a\t\tc\r\n");
+    assert_eq!(save_bytes(&fresh, "fresh.csv").unwrap(), b"\xEF\xBB\xBFa,,c\r\n");
+    assert_eq!(save_bytes(&fresh, "fresh.tsv").unwrap(), b"\xEF\xBB\xBFa\t\tc\r\n");
 }
 
 /// #1446: File › Open honours Excel's `sep=` first line; saved again, the file opens in the same
