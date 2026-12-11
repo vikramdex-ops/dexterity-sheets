@@ -15,6 +15,7 @@ layer never has to be re-written.
 | `crates/numfmt/src/dex.rs` (regional settings in number display) | `crates/numfmt/src/render.rs`, `lib.rs`, `parse.rs`: one call where a separator is printed |
 | `crates/xlsx/src/array_formula/dex.rs` (formulas Excel would show with `@`) | `crates/xlsx/src/array_formula.rs`: one `if` in `export` |
 | `crates/xlsx/src/csv/dex.rs` (dates in text files, byte order mark on saved CSV/TSV) | `crates/xlsx/src/csv.rs`: one call each (since GridCraft 0.20) |
+| | `crates/mcp/src/agents.rs`: Dexterity Sheets' settings folder names (the window and `gridcraft-cli mcp` share it, since GridCraft 0.21) |
 | `packaging/dexterity` (version, scripts, icon, tests), `packaging/windows/setup` | `Cargo.toml`, `xtask/src/layers.rs`, crate manifests |
 | `.github/workflows/dexterity-*`, `upstream-sync.yml` | branding text in translations and dialogs |
 | `docs/collaboration.md`, `docs/dexterity-*.md`, `README.md`, `docs/readme`, `site/`, icons | the `RULES.md` pointer in `AGENTS.md` and `CLAUDE.md` |

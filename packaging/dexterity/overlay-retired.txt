@@ -22,3 +22,12 @@ crates/xlsx/src/csv.rs: let mut out = String::from(if bom { "\u{FEFF}" } else { 
 # GridCraft 0.20 added `query_field_id` to `TableColumn` (a table's query table is kept on save);
 # this Dexterity test of bare table names now sets it (`query_field_id: None`), so rustfmt wraps it.
 crates/xlsx/src/fmla.rs: let col = |n: &str| TableColumn { name: n.into(), totals: TotalsFn::None, totals_label: None, formula: None, unique_name: None, xml: None };
+
+# GridCraft 0.21: app_dirs.rs takes the settings folder from gridcraft_mcp::agents::settings_dir_for
+# (shared with `gridcraft-cli mcp`); Dexterity's folder names are set there now (reapply_overlay.py
+# rules, check_overlay.py markers on crates/mcp/src/agents.rs). Same folders as before.
+apps/gridcraft/src/app_dirs.rs: .map(|c| c.join("dexterity-sheets")),
+
+# GridCraft 0.21 added a minimum column count to `write_delimited`; the tab-separated writer keeps
+# the byte order mark with the new argument (rule and marker on csv.rs).
+crates/xlsx/src/csv.rs: write_delimited(sheet, b'\t', MAX_CSV_BYTES, false, cell_text).map(dex::with_bom)

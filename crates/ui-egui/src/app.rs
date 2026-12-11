@@ -50,6 +50,18 @@ impl SheetApp {
             synthetic_pending: false,
             synthetic_injected_at_pass: None,
             control_rx: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            agents: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            agent_input: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            agent_changed: Default::default(),
+            #[cfg(not(target_arch = "wasm32"))]
+            agent_seen: Vec::new(),
+            #[cfg(not(target_arch = "wasm32"))]
+            agent_draft: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            agent_seen_draft: None,
             grid: grid::GridState {
                 last_border: "bottom".into(),
                 last_fill: "#FFFF00".into(),
@@ -147,6 +159,8 @@ impl SheetApp {
             self.collab_ctx = Some(ctx.clone());
         }
         crate::collab_ui::tick(self, ctx);
+        #[cfg(not(target_arch = "wasm32"))]
+        control::poll_agents(self, ctx);
         // Printing feedback is polled once per frame, here, so hidden windows and logic-only
         // frames still see worker completion. `ui` and the desktop app no longer poll it.
         self.poll_printing(ctx);

@@ -32,7 +32,10 @@ REL = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join("target
 APP = os.path.join(REL, "DexteritySheets.exe")
 BUDGET = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "perf-budget.json")
 PORT = 7991
-TOKEN = "perf-gate-token-0123456789"
+# Since GridCraft's control server moved into the framework (after 0.20.0) a control token is 64 hex
+# characters, and file requests (open, save, screenshot) are confined to the automation roots the
+# launch names: every file the test touches lives under one such folder.
+TOKEN = "0123456789abcdef" * 4
 
 
 def proc_stats(pid):
@@ -44,10 +47,11 @@ def proc_stats(pid):
 
 
 class App:
-    def __init__(self):
+    def __init__(self, files):
         env = dict(os.environ, GRIDCRAFT_CONTROL_TOKEN=TOKEN)
+        roots = ["--automation-read-root", files, "--automation-write-root", files]
         self.t0 = time.perf_counter()
-        self.proc = subprocess.Popen([APP, "--control", str(PORT)], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.proc = subprocess.Popen([APP, "--control", str(PORT), *roots], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.n = 0
         deadline = time.time() + 90
         while True:
@@ -79,14 +83,14 @@ class App:
 def main():
     with open(BUDGET, encoding="utf-8") as f:
         budget = json.load(f)["budgets"]
-    work = tempfile.mkdtemp(prefix="perf-gate-")
+    work = os.path.realpath(tempfile.mkdtemp(prefix="perf-gate-"))
     big = os.path.join(work, "big.csv")
     with open(big, "w", encoding="utf-8", newline="\n") as f:
         f.write("Line,Size,Spec,From,To,Length,kgm,Weight,Status,Note\n")
         for i in range(200_000):
             f.write(f"100-P-{i:06d},{(i % 12) + 1},A1A,P-{i % 97},E-{i % 89},{(i % 500) / 10},{(i % 60) + 0.5},{i * 1.5},IFC,row {i}\n")
     m = {"exe_mb": os.path.getsize(APP) / (1024 * 1024)}
-    app = App()
+    app = App(work)
     try:
         m["startup_ms"] = app.startup_ms
         time.sleep(3)

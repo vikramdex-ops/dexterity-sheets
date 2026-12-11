@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <sub><!-- dex:release -->Version <b>1.9.0</b> · 7 December 2026 · based on GridCraft 0.20.0<!-- /dex:release --> · Windows 10 and 11 · no administrator rights needed · updates itself</sub>
+  <sub><!-- dex:release -->Version <b>1.9.1</b> · 11 December 2026 · based on GridCraft 0.20.0<!-- /dex:release --> · Windows 10 and 11 · no administrator rights needed · updates itself</sub>
 </p>
 
 <p align="center">
@@ -108,14 +108,11 @@
 ## What's new
 
 <!-- dex:whatsnew -->
-- **Now built on GridCraft 0.20.0** (was 0.19.1): 53 changes from official GridCraft are in this version. The newest are below; the release notes on GitHub list them all.
-- From GridCraft: XLSX: keep a table's query table on save
-- From GridCraft: View: dashed page breaks in Normal view, turned on by Page Break Preview and in Options
-- From GridCraft: README: install on Gentoo from the ::snakebyte overlay
-- From GridCraft: Sheet protection: a line is locked only by a format it has
-- From GridCraft: Charts: add Pareto charts
+- More fixes and improvements from official GridCraft (still GridCraft 0.20.0): 23 changes, the newest below. The release notes on GitHub list them all.
+- From GridCraft: CSV: regression tests for delimiter detection on ties, wide first records and sparse exports
+- From GridCraft: feat(automation): agents, control channel and confinement the same as in every Craft app (MCP batch)
 
-[Everything in 1.9.0](https://github.com/vikramdex-ops/dexterity-sheets/releases/tag/v1.9.0) and 3 more.
+[Everything in 1.9.1](https://github.com/vikramdex-ops/dexterity-sheets/releases/tag/v1.9.1).
 <!-- /dex:whatsnew -->
 
 Dexterity Sheets is built on the open-source [GridCraft](https://github.com/storytold/gridcraft)

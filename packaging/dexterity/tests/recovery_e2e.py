@@ -26,9 +26,13 @@ def check(name, ok, detail=""):
 
 
 class App:
-    def __init__(self, port, env):
-        token = "recovery-e2e-token-abcdef"
-        self.proc = subprocess.Popen([APP, "--control", str(port)], env=dict(env, GRIDCRAFT_CONTROL_TOKEN=token), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    def __init__(self, port, env, files):
+        # Since GridCraft's control server moved into the framework (after 0.20.0) a control token is 64 hex
+        # characters, and file requests (open, save, screenshot) are confined to the automation roots the
+        # launch names: every file the test touches lives under one such folder.
+        token = "e2e0" * 16
+        roots = ["--automation-read-root", files, "--automation-write-root", files]
+        self.proc = subprocess.Popen([APP, "--control", str(port), *roots], env=dict(env, GRIDCRAFT_CONTROL_TOKEN=token), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         deadline = time.time() + 60
         self.sock = None
         while time.time() < deadline:
@@ -60,7 +64,7 @@ def main():
     if not APP:
         print("build first: app missing in", REL)
         sys.exit(2)
-    rec = tempfile.mkdtemp(prefix="dexsheets-recovery-e2e-")
+    rec = os.path.realpath(tempfile.mkdtemp(prefix="dexsheets-recovery-e2e-"))
     # The apps are the real desktop build: their settings, templates and recovery copies must
     # land in fresh folders, never in the developer's own %LOCALAPPDATA% and %APPDATA%.
     local = os.path.join(rec, "LocalAppData")
@@ -69,7 +73,7 @@ def main():
     os.makedirs(roaming)
     env = dict(os.environ, DEXSHEETS_RECOVERY_DIR=os.path.join(rec, "Recovery"), LOCALAPPDATA=local, APPDATA=roaming)
     try:
-        a = App(7961, env)
+        a = App(7961, env, rec)
         a.run("cell.set", cell="A1", input="typed before the crash 7Q")
         a.run("cell.set", cell="B2", input="=6*7")
         def copies():
@@ -94,7 +98,7 @@ def main():
         a.proc.kill()
         a.proc.wait()
 
-        b = App(7962, env)
+        b = App(7962, env, rec)
         items = b.run("file.recoverUnsaved", action="list")["items"]
         check("the next start offers the unsaved workbook", len(items) == 1, json.dumps(items))
         old_copies = set(copies())
@@ -126,7 +130,7 @@ def main():
             b.proc.wait(timeout=30)
         except subprocess.TimeoutExpired:
             b.proc.kill()
-        c = App(7963, env)
+        c = App(7963, env, rec)
         items = c.run("file.recoverUnsaved", action="list")["items"]
         check("a normal exit leaves nothing to recover", items == [], json.dumps(items))
         c.proc.kill()
