@@ -9,6 +9,11 @@ its newest changes); the release notes on GitHub list every one of them with its
 
 ## Unreleased
 
+- More fixes and improvements from official GridCraft (still GridCraft 0.20.0): 18 changes, the newest below. The release notes on GitHub list them all.
+- From GridCraft: xlsx: preserve unfrozen split panes on save
+- From GridCraft: #1447: pivot source headers keep their leading and trailing spaces
+- From GridCraft: MINVERSE matches Excel, about 1.8x as fast on dense matrices
+
 ## 1.9.1 · 11 December 2026
 
 - More fixes and improvements from official GridCraft (still GridCraft 0.20.0): 23 changes, the newest below. The release notes on GitHub list them all.
