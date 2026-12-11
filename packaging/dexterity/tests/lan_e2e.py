@@ -30,6 +30,8 @@ OUT = os.environ.get("E2E_OUT", os.path.join(os.getcwd(), "tests", "out"))
 # launch names: every file the test touches lives under one such folder.
 FILES = os.path.realpath(tempfile.mkdtemp(prefix="dexsheets-e2e-files-"))
 results = []
+# Reconnect a window whose control connection has been idle this long (the server closes it at 30 s).
+IDLE_RECONNECT_S = 20
 
 
 def check(name, ok, detail=""):
@@ -65,23 +67,41 @@ class App:
         self.proc = subprocess.Popen([APP, "--control", str(port), *roots], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.sock = None
         self.n = 0
-        deadline = time.time() + 60
+        self.connect(60)
+
+    def connect(self, wait_s):
+        """Open (or reopen) the control connection and authenticate it."""
+        if self.sock:
+            try:
+                self.sock.close()
+            except OSError:
+                pass
+            self.sock = None
+        deadline = time.time() + wait_s
         while time.time() < deadline:
             try:
-                self.sock = socket.create_connection(("127.0.0.1", port), timeout=30)
+                self.sock = socket.create_connection(("127.0.0.1", self.port), timeout=30)
                 break
             except OSError:
                 time.sleep(0.5)
         if not self.sock:
-            raise RuntimeError(f"{who}: control port {port} never opened")
+            raise RuntimeError(f"{self.who}: control port {self.port} never opened")
         self.f = self.sock.makefile("rw", encoding="utf-8", newline="\n")
-        self.call("auth", {"token": token}, raw=True)
+        self.last = time.monotonic()
+        self.call("auth", {"token": self.token}, raw=True)
 
     def call(self, method, params=None, raw=False):
+        # The framework's control server (GridCraft after 0.20.0) closes a connection that has been
+        # idle for 30 s. A window the test leaves alone that long (rahul's, while the server is
+        # restarted) gets a fresh connection before its next request, so no request is ever sent
+        # into a closed one and nothing is sent twice. A window that has quit still fails here.
+        if not raw and time.monotonic() - self.last > IDLE_RECONNECT_S:
+            self.connect(10)
         self.n += 1
         self.f.write(json.dumps({"id": self.n, "method": method, "params": params or {}}) + "\n")
         self.f.flush()
         line = self.f.readline()
+        self.last = time.monotonic()
         r = json.loads(line)
         if not r.get("ok"):
             raise RuntimeError(f"{self.who} {method} {params}: {r.get('error')}")
