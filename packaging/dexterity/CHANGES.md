@@ -11,6 +11,13 @@ its newest changes); the release notes on GitHub list every one of them with its
 
 - Office server: a change the server saves to its own files (such as a workbook's project, rules or the people list) no longer fails now and then with "access denied" while a virus scanner or the Windows search indexer is looking at the file; the server waits a moment and tries again.
 
+## 1.9.2 · 13 December 2026
+
+- More fixes and improvements from official GridCraft (still GridCraft 0.20.0): 18 changes, the newest below. The release notes on GitHub list them all.
+- From GridCraft: xlsx: preserve unfrozen split panes on save
+- From GridCraft: #1447: pivot source headers keep their leading and trailing spaces
+- From GridCraft: MINVERSE matches Excel, about 1.8x as fast on dense matrices
+
 ## 1.9.1 · 11 December 2026
 
 - More fixes and improvements from official GridCraft (still GridCraft 0.20.0): 23 changes, the newest below. The release notes on GitHub list them all.
