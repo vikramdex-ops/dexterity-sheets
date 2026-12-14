@@ -1,0 +1,20 @@
+{
+  "upstream": "0a7149122223aeceef92076189c9a6ab55c7f03b",
+  "previous": "2acbe102f47facceeb91b65a2cdb3ee64589cba2",
+  "main": "aa15c11d0e00972039c8ed82299f2499ba69655a",
+  "subject": "Merge pull request #5273",
+  "reapplied": [
+    "crates/ui-egui/src/app/editing.rs",
+    "packaging/macos/package.sh"
+  ],
+  "regenerate": [],
+  "unresolved": [
+    "UU packaging/macos/package.sh (Dexterity lines in a conflicting hunk: 2)"
+  ],
+  "details": {
+    "packaging/macos/package.sh": [
+      "missing: for bin in DexteritySheets gridcraft-cli; do",
+      "back again: for bin in gridcraft gridcraft-cli; do"
+    ]
+  }
+}
