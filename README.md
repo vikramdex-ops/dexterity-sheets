@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <sub><!-- dex:release -->Version <b>1.9.2</b> · 13 December 2026 · based on GridCraft 0.20.0<!-- /dex:release --> · Windows 10 and 11 · no administrator rights needed · updates itself</sub>
+  <sub><!-- dex:release -->Version <b>1.9.3</b> · 15 December 2026 · based on GridCraft 0.20.0<!-- /dex:release --> · Windows 10 and 11 · no administrator rights needed · updates itself</sub>
 </p>
 
 <p align="center">
@@ -108,12 +108,14 @@
 ## What's new
 
 <!-- dex:whatsnew -->
-- More fixes and improvements from official GridCraft (still GridCraft 0.20.0): 18 changes, the newest below. The release notes on GitHub list them all.
-- From GridCraft: xlsx: preserve unfrozen split panes on save
-- From GridCraft: #1447: pivot source headers keep their leading and trailing spaces
-- From GridCraft: MINVERSE matches Excel, about 1.8x as fast on dense matrices
+- More fixes and improvements from official GridCraft (still GridCraft 0.20.0): 25 changes, the newest below. The release notes on GitHub list them all.
+- From GridCraft: Fill from a spilled value instead of leaving blanks
+- From GridCraft: Paste Special and Convert to Comments respect sheet protection for notes
+- From GridCraft: Land 8 reviewed PRs (2026-12-12)
+- From GridCraft: Land 5 reviewed PRs (2026-12-12)
+- From GridCraft: Land 13 reviewed engine PRs (2026-12-12)
 
-[Everything in 1.9.2](https://github.com/vikramdex-ops/dexterity-sheets/releases/tag/v1.9.2).
+[Everything in 1.9.3](https://github.com/vikramdex-ops/dexterity-sheets/releases/tag/v1.9.3) and 1 more.
 <!-- /dex:whatsnew -->
 
 Dexterity Sheets is built on the open-source [GridCraft](https://github.com/storytold/gridcraft)

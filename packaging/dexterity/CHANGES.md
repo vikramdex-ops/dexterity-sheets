@@ -11,6 +11,16 @@ its newest changes); the release notes on GitHub list every one of them with its
 
 - Office server: a change the server saves to its own files (such as a workbook's project, rules or the people list) no longer fails now and then with "access denied" while a virus scanner or the Windows search indexer is looking at the file; the server waits a moment and tries again.
 
+## 1.9.3 · 15 December 2026
+
+- More fixes and improvements from official GridCraft (still GridCraft 0.20.0): 25 changes, the newest below. The release notes on GitHub list them all.
+- From GridCraft: Fill from a spilled value instead of leaving blanks
+- From GridCraft: Paste Special and Convert to Comments respect sheet protection for notes
+- From GridCraft: Land 8 reviewed PRs (2026-12-12)
+- From GridCraft: Land 5 reviewed PRs (2026-12-12)
+- From GridCraft: Land 13 reviewed engine PRs (2026-12-12)
+- From GridCraft: Land 17 reviewed financial function PRs (2026-12-12)
+
 ## 1.9.2 · 13 December 2026
 
 - More fixes and improvements from official GridCraft (still GridCraft 0.20.0): 18 changes, the newest below. The release notes on GitHub list them all.

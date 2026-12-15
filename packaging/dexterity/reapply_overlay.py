@@ -976,6 +976,9 @@ for old, new in [
         '[(";;\\r\\n", 3, "x;;\\r\\n"), ("\\r\\n", 0, "x\\r\\n"), ("", 0, "x\\r\\n")]',
         '[(";;\\r\\n", 3, "\\u{FEFF}x;;\\r\\n"), ("\\r\\n", 0, "\\u{FEFF}x\\r\\n"), ("", 0, "\\u{FEFF}x\\r\\n")]',
     ),
+    # GridCraft's test of serial 60 in a values-only CSV export (1900 and 1904 date systems).
+    ('"1900-02-28,1900-02-28T12:00:00,60,60.5,', '"\\u{FEFF}1900-02-28,1900-02-28T12:00:00,60,60.5,'),
+    ('"1904-02-29,1904-02-29T12:00:00,1904-03-01,', '"\\u{FEFF}1904-02-29,1904-02-29T12:00:00,1904-03-01,'),
 ]:
     if new not in s and old in s:
         s = s.replace(old, new, 1)
@@ -992,6 +995,8 @@ if os.path.exists(os.path.join(ROOT, MAC)):
         required=False,
     )
     replace(MAC, '"$ROOT/assets/app-icon/gridcraft.icns"', '"$ROOT/assets/app-icon/dexterity-sheets.icns"', required=False)
+    # The binaries the bundle is assembled from: cargo builds DexteritySheets, not gridcraft.
+    replace(MAC, "for bin in gridcraft gridcraft-cli; do\n", "for bin in DexteritySheets gridcraft-cli; do\n", required=False)
 
 # ---- Windows packaging: the app's executable is DexteritySheets.exe ----------------------------
 # A new upstream line naming gridcraft.exe (the nightly-identity check in package.ps1) failed the
