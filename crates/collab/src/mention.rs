@@ -292,6 +292,7 @@ mod tests {
                             visible: false,
                             dates: vec![],
                             note_box: None,
+                            preserved_note_text: None,
                         },
                     )
                 })
