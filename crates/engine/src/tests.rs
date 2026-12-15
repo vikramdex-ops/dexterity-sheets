@@ -3651,14 +3651,17 @@ fn export_csv_values_serial_60_avoids_invalid_iso_calendar_date() {
     std::fs::create_dir(&dir).unwrap();
     let raw = dir.join("raw_1900.csv");
     s.execute("file.exportCsv", json!({"path": raw, "values": true})).unwrap();
-    assert_eq!(std::fs::read_to_string(&raw).unwrap(), "1900-02-28,1900-02-28T12:00:00,60,60.5,1900-03-01,1900-03-01T12:00:00,12:00:00,60,0\r\n");
+    assert_eq!(
+        std::fs::read_to_string(&raw).unwrap(),
+        "\u{FEFF}1900-02-28,1900-02-28T12:00:00,60,60.5,1900-03-01,1900-03-01T12:00:00,12:00:00,60,0\r\n"
+    );
 
     std::sync::Arc::make_mut(&mut s.doc_mut().unwrap().wb).date_system = gridcraft_core::DateSystem::D1904;
     let raw_1904 = dir.join("raw_1904.csv");
     s.execute("file.exportCsv", json!({"path": raw_1904, "values": true})).unwrap();
     assert_eq!(
         std::fs::read_to_string(&raw_1904).unwrap(),
-        "1904-02-29,1904-02-29T12:00:00,1904-03-01,1904-03-01T12:00:00,1904-03-02,1904-03-02T12:00:00,12:00:00,60,1904-01-01\r\n"
+        "\u{FEFF}1904-02-29,1904-02-29T12:00:00,1904-03-01,1904-03-01T12:00:00,1904-03-02,1904-03-02T12:00:00,12:00:00,60,1904-01-01\r\n"
     );
     std::fs::remove_dir_all(dir).unwrap();
 }
