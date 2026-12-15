@@ -63,18 +63,12 @@ fi
 
 rm -rf "$WORK"
 mkdir -p "$WORK/bin"
-<<<<<<< Dexterity Sheets
-for bin in DexteritySheets gridcraft-cli; do
-||||||| before
-for bin in gridcraft gridcraft-cli; do
-=======
 case "$ARCH" in
   universal) want_archs="arm64 x86_64" ;;
   aarch64)   want_archs="arm64" ;;
   x86_64)    want_archs="x86_64" ;;
 esac
-for bin in gridcraft gridcraft-cli; do
->>>>>>> official GridCraft
+for bin in DexteritySheets gridcraft-cli; do
   inputs=()
   for t in "${TARGETS[@]}"; do inputs+=("$CARGO_TARGET_DIR/$t/release/$bin"); done
   if [[ "${#inputs[@]}" -eq 1 ]]; then

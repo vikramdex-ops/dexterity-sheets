@@ -42,6 +42,7 @@ HOOKS = [
     ("crates/ui-egui/src/{ribbon.rs,ribbon/*.rs}", '"collab.history"', "Review tab: Edit History"),
     ("crates/ui-egui/src/{ribbon.rs,ribbon/*.rs}", "collab_ui::share_menu(app, ui)", "title-bar Share menu"),
     ("apps/gridcraft/Cargo.toml", 'name = "DexteritySheets"', "executable name"),
+    ("packaging/macos/package.sh", "for bin in DexteritySheets gridcraft-cli; do", "the macOS package is assembled from the DexteritySheets executable cargo builds"),
     ("apps/gridcraft/src/main.rs", "regional::apply();", "Windows regional settings (dates, grouping) like Excel"),
     ("crates/mcp/src/agents.rs", 'c.join("dexterity-sheets")', "the settings folder on Linux is Dexterity Sheets' own (the window and gridcraft-cli mcp)"),
     ("crates/mcp/src/agents.rs", 'PathBuf::from(a).join("Dexterity Sheets")', "the settings folder on Windows is Dexterity Sheets' own"),

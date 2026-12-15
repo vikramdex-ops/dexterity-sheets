@@ -992,6 +992,8 @@ if os.path.exists(os.path.join(ROOT, MAC)):
         required=False,
     )
     replace(MAC, '"$ROOT/assets/app-icon/gridcraft.icns"', '"$ROOT/assets/app-icon/dexterity-sheets.icns"', required=False)
+    # The binaries the bundle is assembled from: cargo builds DexteritySheets, not gridcraft.
+    replace(MAC, "for bin in gridcraft gridcraft-cli; do\n", "for bin in DexteritySheets gridcraft-cli; do\n", required=False)
 
 # ---- Windows packaging: the app's executable is DexteritySheets.exe ----------------------------
 # A new upstream line naming gridcraft.exe (the nightly-identity check in package.ps1) failed the
