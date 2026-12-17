@@ -9,6 +9,9 @@ its newest changes); the release notes on GitHub list every one of them with its
 
 ## Unreleased
 
+## 1.9.4 · 17 December 2026
+
+- More fixes and improvements from official GridCraft (still GridCraft 0.20.0): 7 changes, the newest below. The release notes on GitHub list them all.
 - Office server: a change the server saves to its own files (such as a workbook's project, rules or the people list) no longer fails now and then with "access denied" while a virus scanner or the Windows search indexer is looking at the file; the server waits a moment and tries again.
 
 ## 1.9.3 · 15 December 2026

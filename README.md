@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <sub><!-- dex:release -->Version <b>1.9.3</b> · 15 December 2026 · based on GridCraft 0.20.0<!-- /dex:release --> · Windows 10 and 11 · no administrator rights needed · updates itself</sub>
+  <sub><!-- dex:release -->Version <b>1.9.4</b> · 17 December 2026 · based on GridCraft 0.20.0<!-- /dex:release --> · Windows 10 and 11 · no administrator rights needed · updates itself</sub>
 </p>
 
 <p align="center">
@@ -108,14 +108,10 @@
 ## What's new
 
 <!-- dex:whatsnew -->
-- More fixes and improvements from official GridCraft (still GridCraft 0.20.0): 25 changes, the newest below. The release notes on GitHub list them all.
-- From GridCraft: Fill from a spilled value instead of leaving blanks
-- From GridCraft: Paste Special and Convert to Comments respect sheet protection for notes
-- From GridCraft: Land 8 reviewed PRs (2026-12-12)
-- From GridCraft: Land 5 reviewed PRs (2026-12-12)
-- From GridCraft: Land 13 reviewed engine PRs (2026-12-12)
+- More fixes and improvements from official GridCraft (still GridCraft 0.20.0): 7 changes, the newest below. The release notes on GitHub list them all.
+- Office server: a change the server saves to its own files (such as a workbook's project, rules or the people list) no longer fails now and then with "access denied" while a virus scanner or the Windows search indexer is looking at the file; the server waits a moment and tries again.
 
-[Everything in 1.9.3](https://github.com/vikramdex-ops/dexterity-sheets/releases/tag/v1.9.3) and 1 more.
+[Everything in 1.9.4](https://github.com/vikramdex-ops/dexterity-sheets/releases/tag/v1.9.4).
 <!-- /dex:whatsnew -->
 
 Dexterity Sheets is built on the open-source [GridCraft](https://github.com/storytold/gridcraft)
