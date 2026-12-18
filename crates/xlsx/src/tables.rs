@@ -53,11 +53,15 @@ pub fn builtin_format(id: u32) -> Option<&'static str> {
     BUILTIN_FORMATS.iter().find(|(i, _)| *i == id).map(|(_, c)| *c)
 }
 
-/// Id to write for a format code when it is a locale-independent built-in (0–4, 9–13, 48, 49).
-/// Every other code is written as a custom format with its own text, whatever the current locale:
-/// a bare locale-dependent id (5–8 currency, 14–22 dates and times, 37–44 accounting, 45–47)
-/// shows the reader's version instead (en-IN Excel shows id 20 `h:mm` as `hh:mm` and id 43
-/// without parentheses).
+/// Whether `id` is a built-in date or time format that East Asian locales define (ECMA-376 Part 1,
+/// 18.8.30). The file may name it without a code, and [`builtin_format`] has none for it.
+pub fn is_locale_format(id: u32) -> bool {
+    matches!(id, 27..=36 | 50..=58)
+}
+
+/// Id to write for a format code when it is a locale-independent built-in. The currency formats
+/// 5–8 and the accounting formats with a currency, 42 and 44, are written as custom formats because
+/// their meaning depends on the reader's locale.
 pub fn builtin_id(code: &str) -> Option<u32> {
     BUILTIN_FORMATS.iter().find(|(i, c)| *c == code && !gridcraft_core::locale::is_locale_dependent_builtin(*i)).map(|(i, _)| *i)
 }
