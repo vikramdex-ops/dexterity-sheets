@@ -1374,10 +1374,22 @@ fn xlsx_keeps_locale_builtin_style_ids_until_a_number_format_edit() {
             let tag = sheet_xml.split_once(&format!(r#"<c r="{address}""#)).unwrap().1.split_once('>').unwrap().0;
             let style = tag.split_once(r#" s=""#).map_or(0, |(_, rest)| rest.split_once('"').unwrap().0.parse::<usize>().unwrap());
             let xf = cell_formats.split("<xf ").nth(style + 1).unwrap();
-            assert!(xf.starts_with(&format!(r#"numFmtId="{id}" "#)), "{address}: {xf}");
+            // Dexterity Sheets: a locale-dependent built-in (14, m/d/yyyy) is written as a custom
+            // format with its own text (tables.rs), so custom ids are matched by the code they hold.
+            let written = xf.strip_prefix(r#"numFmtId=""#).and_then(|r| r.split_once('"')).map(|(n, _)| n).unwrap();
+            let code_of = |n: &str| {
+                style_xml
+                    .split_once(&format!(r#"<numFmt numFmtId="{n}" formatCode=""#))
+                    .and_then(|(_, r)| r.split_once('"'))
+                    .map(|(c, _)| c.to_string())
+            };
+            match id {
+                14 => assert_eq!(code_of(written).as_deref(), Some("m/d/yyyy"), "{address}: {xf}"),
+                164 => assert_eq!(code_of(written).as_deref(), Some("0.000&quot; kg&quot;"), "{address}: {xf}"),
+                _ => assert!(xf.starts_with(&format!(r#"numFmtId="{id}" "#)), "{address}: {xf}"),
+            }
         }
-        assert_eq!(style_xml.matches("<numFmt ").count(), 1, "{style_xml}");
-        assert!(style_xml.contains(r#"<numFmt numFmtId="164" formatCode="0.000&quot; kg&quot;"/>"#), "{style_xml}");
+        assert_eq!(style_xml.matches("<numFmt ").count(), 2, "{style_xml}");
         assert!(sheet_xml.contains("<f>TODAY()</f>"), "{sheet_xml}");
         saved
     };

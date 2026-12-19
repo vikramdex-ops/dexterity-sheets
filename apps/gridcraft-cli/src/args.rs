@@ -17,7 +17,7 @@ use crate::script::{ScriptError, Step, parse_command};
 const EXIT_STATUS: &str = "Exit status:\n  0  success\n  1  the command failed (for `check`, a difference was found)\n  2  usage error\n\nA process ended by a signal exits 128 + the signal number (130 for Ctrl-C), as in the shell.";
 
 /// The top-level `--help` ends with the environment and the exit status.
-const TOP_NOTES: &str = "Environment:\n  none: the CLI reads no environment variables of its own\n\nExit status:\n  0  success\n  1  the command failed (for `check`, a difference was found)\n  2  usage error\n\nA process ended by a signal exits 128 + the signal number (130 for Ctrl-C), as in the shell.";
+const TOP_NOTES: &str = "Environment:\n  DEXSHEETS_LOCALE=en-IN|en-US   regional settings for typed dates/numbers and display (default en-US)\n\nExit status:\n  0  success\n  1  the command failed (for `check`, a difference was found)\n  2  usage error\n\nA process ended by a signal exits 128 + the signal number (130 for Ctrl-C), as in the shell.";
 
 /// What a script line looks like (the `run` help ends with it).
 const SCRIPT_LINES: &str = "A script line is `id={json}`, `id {json}`, `id`, or {\"command\": \"id\", \"params\": {…}}; blank lines and lines starting with # or // are skipped.";

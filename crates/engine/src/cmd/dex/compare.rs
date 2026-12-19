@@ -1008,9 +1008,9 @@ mod tests {
         let mut old = wb_of(&book(&[("A1", "1")]));
         let name =
             |n: &str, f: &str, scope: Option<usize>| DefinedName { name: n.into(), scope, formula: f.into(), comment: String::new(), hidden: false };
-        old.names = vec![name("Rate", "0.07", None), name("Gone", "Sheet1!$A$1", None), name("Local", "1", Some(0))];
+        *old.names_mut() = vec![name("Rate", "0.07", None), name("Gone", "Sheet1!$A$1", None), name("Local", "1", Some(0))];
         let mut new = old.clone();
-        new.names = vec![name("Rate", "0.08", None), name("Local", "1", Some(0)), name("Added", "Sheet1!$A$1:$A$3", None)];
+        *new.names_mut() = vec![name("Rate", "0.08", None), name("Local", "1", Some(0)), name("Added", "Sheet1!$A$1:$A$3", None)];
         let r = compare(&old, &new, "names", json!({}));
         assert_eq!(
             rows(&r),

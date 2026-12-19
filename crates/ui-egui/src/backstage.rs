@@ -270,14 +270,8 @@ pub fn show(app: &mut SheetApp, ui: &mut Ui) {
                 match bs.page {
                     Page::Home => home(app, ui, &mut bs, &mut out, &mut clear_recent),
                     Page::New => new_page(app, ui, &mut out),
-<<<<<<< Dexterity Sheets
-                    Page::Open => open_page(app, ui, &mut bs, &mut out),
-                    Page::Shared => crate::collab_ui::shared_page(app, ui, &mut out.close),
-||||||| before
-                    Page::Open => open_page(app, ui, &mut bs, &mut out),
-=======
                     Page::Open => open_page(app, ui, &mut bs, &mut out, &mut clear_recent),
->>>>>>> official GridCraft
+                    Page::Shared => crate::collab_ui::shared_page(app, ui, &mut out.close),
                     Page::Info => info(app, ui, &mut bs),
                     Page::SaveAs => save_as(app, ui, &mut bs, &mut out),
                     Page::Print => print(app, ui, &mut bs, &mut out),

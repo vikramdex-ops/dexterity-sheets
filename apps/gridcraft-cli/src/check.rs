@@ -274,25 +274,9 @@ fn collect_inputs(inputs: &[String]) -> Discovery {
     out
 }
 
-<<<<<<< Dexterity Sheets
-/// Returns false only when the global file budget stops traversal. `seen` holds the shallowest
-/// depth each directory was scanned from; `rescan` is set below a directory reached again from a
-/// shallower path (its depth-limited subtree may now fit), where already collected files are skipped.
-// `seen` is read only on unix; elsewhere it is passed down unused.
-#[cfg_attr(not(unix), allow(clippy::only_used_in_recursion))]
-#[cfg_attr(not(unix), allow(unused_mut))]
-fn walk(dir: &Path, depth: usize, mut rescan: bool, out: &mut Discovery, seen: &mut std::collections::HashMap<(u64, u64), usize>) -> bool {
-||||||| before
-/// Returns false only when the global file budget stops traversal. `seen` holds the shallowest
-/// depth each directory was scanned from; `rescan` is set below a directory reached again from a
-/// shallower path (its depth-limited subtree may now fit), where already collected files are skipped.
-#[cfg_attr(not(unix), allow(unused_mut))]
-fn walk(dir: &Path, depth: usize, mut rescan: bool, out: &mut Discovery, seen: &mut std::collections::HashMap<(u64, u64), usize>) -> bool {
-=======
 /// Returns false only when the global file budget stops traversal. On Unix, `rescan` is set below
 /// a directory reached again from a shallower path, where already collected files are skipped.
 fn walk(dir: &Path, depth: usize, out: &mut Discovery, #[cfg(unix)] mut rescan: bool) -> bool {
->>>>>>> official GridCraft
     // A directory is visited once by identity (dev+inode on unix) unless reached from a shallower
     // path: several links to the same directory are aliases, not exponential branches of the scan
     // (each directory is scanned at most MAX_DEPTH + 1 times). Other platforms keep the depth cap only.

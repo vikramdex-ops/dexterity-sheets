@@ -7,6 +7,7 @@
 mod args;
 mod check;
 mod commands;
+mod dex_locale;
 mod error;
 mod sandbox_check;
 mod script;
@@ -70,6 +71,11 @@ where
     // A confined launcher run (and its probes) comes first, before anything else starts.
     if let Some(code) = gridcraft_sandbox::handle_args(&args) {
         return code;
+    }
+    // Dexterity Sheets: DEXSHEETS_LOCALE (dex_locale.rs).
+    if let Err(e) = dex_locale::apply_locale() {
+        let _ = writeln!(err, "error: {e}");
+        return 1;
     }
     // The nightly profile protocol belongs to the desktop app: the Launcher's selector is not a CLI option, and a CLI
     // that silently ignored it would act on the wrong files.

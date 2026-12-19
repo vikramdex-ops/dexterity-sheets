@@ -1,14 +1,15 @@
 //! Custom document properties (`docProps/custom.xml`: File > Info > Properties > Advanced
-//! Properties > Custom in Excel). GridCraft keeps that part as opaque package content, so this
-//! module reads and edits its XML text inside the workbook's kept content; saving as .xlsx then
-//! writes it back with every property it did not touch unchanged.
+//! Properties > Custom in Excel). GridCraft keeps that part's XML as it was read
+//! (`props.custom_properties`, or as kept package content when it cannot vouch for the part), so
+//! this module reads and edits that XML text; saving as .xlsx then writes it back with every
+//! property it did not touch unchanged.
 //!
 //! Dexterity Sheets keeps small facts about a workbook here (its project, the template it was
 //! made from) so they travel with the file and Excel shows them.
 
 use std::sync::Arc;
 
-use gridcraft_model::{Preserved, PreservedPart, PreservedRel, Workbook};
+use gridcraft_model::{CustomProperties, Preserved, PreservedPart, PreservedRel, Workbook};
 
 const REL_TYPE: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/custom-properties";
 const CONTENT_TYPE: &str = "application/vnd.openxmlformats-officedocument.custom-properties+xml";
@@ -22,14 +23,14 @@ pub const MAX_VALUE_CHARS: usize = 255;
 
 /// The workbook's custom property `name` (matched ignoring case), as text. `None` when absent.
 pub fn get(wb: &Workbook, name: &str) -> Option<String> {
-    let xml = part_text(wb.preserved.as_deref()?)?;
+    let xml = current(wb)?;
     properties(&xml).into_iter().find(|p| p.name.eq_ignore_ascii_case(name)).map(|p| p.value)
 }
 
 /// Sets custom property `name` to `value` (text), or removes it with `None`. Other properties
 /// are kept as they were. Values are cut at [`MAX_VALUE_CHARS`] characters.
 pub fn set(wb: &mut Workbook, name: &str, value: Option<&str>) {
-    let existing = wb.preserved.as_deref().and_then(part_text);
+    let existing = current(wb);
     if value.is_none() && existing.is_none() {
         return;
     }
@@ -57,6 +58,16 @@ pub fn set(wb: &mut Workbook, name: &str, value: Option<&str>) {
     store(wb, xml);
 }
 
+/// The custom-properties XML: GridCraft's own copy (`props.custom_properties`, which it reads
+/// from and writes to .xlsx since the version after 0.20.0) when it holds one, otherwise the part
+/// kept as package content (a workbook whose properties GridCraft keeps only as .xlsx content).
+fn current(wb: &Workbook) -> Option<String> {
+    if let Some(CustomProperties::Xml(data)) = &wb.props.custom_properties {
+        return String::from_utf8(data.to_vec()).ok();
+    }
+    part_text(wb.preserved.as_deref()?)
+}
+
 fn part_text(p: &Preserved) -> Option<String> {
     let rel = p.package_rels.iter().find(|r| !r.external && r.rel_type == REL_TYPE)?;
     let target = rel.target.trim_start_matches('/');
@@ -65,8 +76,14 @@ fn part_text(p: &Preserved) -> Option<String> {
 }
 
 fn store(wb: &mut Workbook, xml: String) {
-    let p = Arc::make_mut(wb.preserved.get_or_insert_with(|| Arc::new(Preserved::default())));
     let data: Arc<[u8]> = Arc::from(xml.into_bytes().into_boxed_slice());
+    // GridCraft owns the part unless it could only keep the original as .xlsx content: then that
+    // kept part is edited in place, as before (one writer per part).
+    if !matches!(wb.props.custom_properties, Some(CustomProperties::XlsxOnly)) && wb.preserved.as_deref().and_then(part_text).is_none() {
+        wb.props.custom_properties = Some(CustomProperties::Xml(data));
+        return;
+    }
+    let p = Arc::make_mut(wb.preserved.get_or_insert_with(|| Arc::new(Preserved::default())));
     let target = p.package_rels.iter().find(|r| !r.external && r.rel_type == REL_TYPE).map(|r| r.target.trim_start_matches('/').to_string());
     if let Some(t) = target
         && let Some(part) = p.parts.iter_mut().find(|q| q.name.trim_start_matches('/').eq_ignore_ascii_case(&t))
@@ -210,7 +227,7 @@ mod tests {
         set(&mut wb, "Project", Some("P1"));
         assert_eq!(get(&wb, "Rev").as_deref(), Some("7"));
         assert_eq!(get(&wb, "Project").as_deref(), Some("P1"));
-        let xml = part_text(wb.preserved.as_deref().unwrap()).unwrap();
+        let xml = current(&wb).unwrap();
         assert!(xml.contains("pid=\"4\""), "the new property takes the next free id");
     }
 

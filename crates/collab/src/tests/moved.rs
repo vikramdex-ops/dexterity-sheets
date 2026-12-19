@@ -37,7 +37,7 @@ fn guarded() -> Arc<Workbook> {
 /// The same data with no guard at all.
 fn unguarded() -> Arc<Workbook> {
     let mut w = guarded();
-    Arc::make_mut(&mut w).names.retain(|n| !n.name.starts_with("_gc_dex_tracker"));
+    Arc::make_mut(&mut w).names_mut().retain(|n| !n.name.starts_with("_gc_dex_tracker"));
     w
 }
 

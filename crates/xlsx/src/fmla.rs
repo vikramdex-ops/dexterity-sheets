@@ -1,16 +1,11 @@
 //! Formula text conversion between the model (canonical text, no `=`) and files (`_xlfn.`
 //! prefixes for newer functions).
 
-<<<<<<< Dexterity Sheets
 use std::cell::RefCell;
 
-||||||| before
-=======
 use gridcraft_core::quote_sheet;
->>>>>>> official GridCraft
 use gridcraft_formula::Expr;
-<<<<<<< Dexterity Sheets
-use gridcraft_model::{Formula, Workbook};
+use gridcraft_model::{Formula, Sheet, Workbook};
 
 thread_local! {
     /// Names of the tables of the workbook being written (see [`TableNames`]).
@@ -49,11 +44,6 @@ impl Drop for TableNames {
 fn is_table(name: &str) -> bool {
     TABLES.try_with(|c| c.try_borrow().map(|v| v.iter().any(|t| t.eq_ignore_ascii_case(name))).unwrap_or(false)).unwrap_or(false)
 }
-||||||| before
-use gridcraft_model::Formula;
-=======
-use gridcraft_model::{Formula, Sheet};
->>>>>>> official GridCraft
 
 struct Xlsx;
 
