@@ -54,6 +54,26 @@ def replace(path, old, new, required=True):
 
 # ---- Workspace: our crates and where they sit in the layering ----------------------------------
 insert("Cargo.toml", 'gridcraft-collab = { path = "crates/collab" }', 'gridcraft-pdf = { path = "crates/pdf" }\n', 'gridcraft-collab = { path = "crates/collab" }\n')
+
+# craft-pdf's `content` feature (on through craft-print on Windows) needs craft-libs' own vendored
+# hayro-syntax (`TypedIter::committed`); craft-libs patches it only in its own workspace. Since
+# GridCraft moved to craft-libs d525cf04 (after 0.20.0) the Windows build fails without this
+# patch. It follows craft-pdf's craft-libs revision; skipped once upstream patches it itself.
+s = read("Cargo.toml")
+rev = re.search(r'^craft-pdf = \{ git = "https://github.com/storytold/craft-libs", rev = "([0-9a-f]{40})"', s, re.M)
+HAYRO_PATCH = 'hayro-syntax = { git = "https://github.com/storytold/craft-libs", rev = "%s" }\n'
+if not rev:
+    problems.append("Cargo.toml: craft-pdf's craft-libs rev not found (hayro-syntax patch)")
+elif re.search(r"^hayro-syntax = ", s.split("[patch.crates-io]", 1)[-1], re.M) is None and "[patch.crates-io]" in s:
+    head, tail = s.split("[patch.crates-io]\n", 1)
+    tail = re.sub(r"\A((?:[^\n\[][^\n]*\n)*)", lambda m: m.group(1)
+        + "# Dexterity Sheets: craft-pdf's `content` feature (on through craft-print on Windows) calls\n"
+        + "# `TypedIter::committed`, which only craft-libs' own vendored hayro-syntax has; craft-libs patches\n"
+        + "# it in its workspace, which a dependent does not inherit. Same storytold revision as craft-libs.\n"
+        + HAYRO_PATCH % rev.group(1), tail, count=1)
+    write("Cargo.toml", head + "[patch.crates-io]\n" + tail)
+else:
+    write("Cargo.toml", re.sub(r'^(hayro-syntax = \{ git = "https://github.com/storytold/craft-libs", rev = ")[0-9a-f]{40}(" \})', lambda m: m.group(1) + rev.group(1) + m.group(2), s, flags=re.M))
 LAYERS = "xtask/src/layers.rs"
 insert(
     LAYERS,
@@ -797,7 +817,15 @@ insert(B, 'Page::Shared => "shared",', '            Page::Open => "open",\n', ' 
 insert(B, 'Page::Shared => "Shared",', '            Page::Open => "Open",\n', '            Page::Shared => "Shared",\n')
 insert(B, "Page::Shared => Icon::Share,", "            Page::Open => Icon::OpenFolder,\n", "            Page::Shared => Icon::Share,\n")
 replace(B, "for page in [Page::Home, Page::New, Page::Open] {", "for page in [Page::Home, Page::New, Page::Open, Page::Shared] {")
-insert(B, "crate::collab_ui::shared_page", "                    Page::Open => open_page(app, ui, &mut bs, &mut out),\n", "                    Page::Shared => crate::collab_ui::shared_page(app, ui, &mut out.close),\n")
+# Anchored on the `Page::Open => open_page(...)` arm whatever its arguments (GridCraft after 0.20.0 passes
+# `&mut clear_recent` too), so a change to open_page's signature does not stop the sync.
+s = read(B)
+if "crate::collab_ui::shared_page" not in s:
+    m = re.search(r"^ *Page::Open => open_page\([^\n]*\),\n", s, re.M)
+    if m:
+        write(B, s[: m.end()] + "                    Page::Shared => crate::collab_ui::shared_page(app, ui, &mut out.close),\n" + s[m.end():])
+    else:
+        problems.append(f"{B}: anchor not found for [crate::collab_ui::shared_page]: 'Page::Open => open_page(...)'")
 replace(
     B,
     """        for (label, value) in
@@ -961,6 +989,10 @@ if "let bom = |s: &str|" not in s and "bom(CUT_LIST)" in s:
         1,
     )
 write(io_tests, s)
+# GridCraft's test that imported locale built-in number-format ids are kept (after 0.20.0): E1's
+# id 14 (m/d/yyyy) is written here as a custom format, Dexterity's rule (tables.rs), so the test
+# matches custom ids by the code they hold. Every other expectation is upstream's.
+replace(io_tests, '            assert!(xf.starts_with(&format!(r#"numFmtId="{id}" "#)), "{address}: {xf}");\n        }\n        assert_eq!(style_xml.matches("<numFmt ").count(), 1, "{style_xml}");\n        assert!(style_xml.contains(r#"<numFmt numFmtId="164" formatCode="0.000&quot; kg&quot;"/>"#), "{style_xml}");\n', '            // Dexterity Sheets: a locale-dependent built-in (14, m/d/yyyy) is written as a custom\n            // format with its own text (tables.rs), so custom ids are matched by the code they hold.\n            let written = xf.strip_prefix(r#"numFmtId=""#).and_then(|r| r.split_once(\'"\')).map(|(n, _)| n).unwrap();\n            let code_of = |n: &str| {\n                style_xml\n                    .split_once(&format!(r#"<numFmt numFmtId="{n}" formatCode=""#))\n                    .and_then(|(_, r)| r.split_once(\'"\'))\n                    .map(|(c, _)| c.to_string())\n            };\n            match id {\n                14 => assert_eq!(code_of(written).as_deref(), Some("m/d/yyyy"), "{address}: {xf}"),\n                164 => assert_eq!(code_of(written).as_deref(), Some("0.000&quot; kg&quot;"), "{address}: {xf}"),\n                _ => assert!(xf.starts_with(&format!(r#"numFmtId="{id}" "#)), "{address}: {xf}"),\n            }\n        }\n        assert_eq!(style_xml.matches("<numFmt ").count(), 2, "{style_xml}");\n', required=False)
 # GridCraft 0.21's tests of empty trailing fields in a saved CSV (crates/engine/src/tests.rs): the
 # saved text starts with Dexterity's byte order mark, then upstream's expected text.
 engine_tests = f"{E}/tests.rs"
@@ -983,6 +1015,31 @@ for old, new in [
     if new not in s and old in s:
         s = s.replace(old, new, 1)
 write(engine_tests, s)
+
+# ---- gridcraft-cli: DEXSHEETS_LOCALE ------------------------------------------------------------
+# GridCraft main after 0.20.0 (ecf2ba8094) moved the CLI from main.rs into lib.rs (`run`) and args.rs (clap). Dexterity's
+# regional-settings switch lives in apps/gridcraft-cli/src/dex_locale.rs; lib.rs gets the module
+# and one call right after the sandbox's own arguments, and the top-level --help names the variable.
+CLI_LIB = "apps/gridcraft-cli/src/lib.rs"
+CLI_ARGS = "apps/gridcraft-cli/src/args.rs"
+if os.path.exists(os.path.join(ROOT, CLI_LIB)):
+    insert(CLI_LIB, "mod dex_locale;", "mod commands;\n", "mod dex_locale;\n")
+    insert(
+        CLI_LIB,
+        "dex_locale::apply_locale()",
+        "    if let Some(code) = gridcraft_sandbox::handle_args(&args) {\n        return code;\n    }\n",
+        "    // Dexterity Sheets: DEXSHEETS_LOCALE (dex_locale.rs).\n"
+        "    if let Err(e) = dex_locale::apply_locale() {\n"
+        "        let _ = writeln!(err, \"error: {e}\");\n"
+        "        return 1;\n"
+        "    }\n",
+    )
+if os.path.exists(os.path.join(ROOT, CLI_ARGS)):
+    replace(
+        CLI_ARGS,
+        "Environment:\\n  none: the CLI reads no environment variables of its own",
+        "Environment:\\n  DEXSHEETS_LOCALE=en-IN|en-US   regional settings for typed dates/numbers and display (default en-US)",
+    )
 
 # ---- macOS packaging: the bundle holds DexteritySheets and Dexterity's icon ---------------------
 MAC = "packaging/macos/package.sh"

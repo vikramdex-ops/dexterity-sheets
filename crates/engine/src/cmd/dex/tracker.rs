@@ -412,7 +412,7 @@ pub fn stored_rules(wb: &Workbook) -> BTreeMap<String, String> {
 
 /// Writes the settings and the anchors: `columns` pairs each stored column with its header cell.
 fn save(wb: &mut Workbook, columns: &[(Stored, String, CellRef)]) -> Result<()> {
-    wb.names.retain(|n| !n.name.starts_with(ANCHOR));
+    wb.names_mut().retain(|n| !n.name.starts_with(ANCHOR));
     if columns.is_empty() {
         stash::remove(wb, ITEM);
         return Ok(());

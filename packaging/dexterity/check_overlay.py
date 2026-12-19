@@ -17,6 +17,7 @@ import sys
 # (file, marker that must be present, what it does)
 HOOKS = [
     ("Cargo.toml", 'gridcraft-collab = { path = "crates/collab" }', "workspace dependency on the collab crate"),
+    ("Cargo.toml", 'hayro-syntax = { git = "https://github.com/storytold/craft-libs"', "craft-pdf builds on Windows (craft-libs' vendored hayro-syntax)"),
     ("xtask/src/layers.rs", '("collab", Class::Layer(6))', "layering rule for collab"),
     ("xtask/src/layers.rs", '&["collab", "ui-egui"]', "ui-egui may use collab"),
     ("xtask/src/layers.rs", '("server-manager", Class::Layer(7))', "layering rule for the Server Manager"),
@@ -44,6 +45,9 @@ HOOKS = [
     ("apps/gridcraft/Cargo.toml", 'name = "DexteritySheets"', "executable name"),
     ("packaging/macos/package.sh", "for bin in DexteritySheets gridcraft-cli; do", "the macOS package is assembled from the DexteritySheets executable cargo builds"),
     ("apps/gridcraft/src/main.rs", "regional::apply();", "Windows regional settings (dates, grouping) like Excel"),
+    ("apps/gridcraft-cli/src/lib.rs", "mod dex_locale;", "the CLI's DEXSHEETS_LOCALE module is compiled in"),
+    ("apps/gridcraft-cli/src/lib.rs", "dex_locale::apply_locale()", "gridcraft-cli reads DEXSHEETS_LOCALE before any command runs"),
+    ("apps/gridcraft-cli/src/args.rs", "DEXSHEETS_LOCALE=en-IN|en-US", "gridcraft-cli --help names DEXSHEETS_LOCALE"),
     ("crates/mcp/src/agents.rs", 'c.join("dexterity-sheets")', "the settings folder on Linux is Dexterity Sheets' own (the window and gridcraft-cli mcp)"),
     ("crates/mcp/src/agents.rs", 'PathBuf::from(a).join("Dexterity Sheets")', "the settings folder on Windows is Dexterity Sheets' own"),
     ("apps/gridcraft/src/app_dirs.rs", "gridcraft_mcp::agents::settings_dir_for(platform, env)", "the app's settings folder is the one gridcraft-cli mcp looks in"),

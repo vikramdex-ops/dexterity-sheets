@@ -284,9 +284,11 @@ mod tests {
                     (
                         CellRef::parse(at).expect("cell"),
                         Comment {
+                            uid: Default::default(),
                             author: "Vikram".into(),
                             text: (*text).into(),
                             replies: replies.iter().map(|r| ("Anita Rao".to_string(), (*r).to_string())).collect(),
+                            other_threads: vec![],
                             threaded: true,
                             resolved: false,
                             visible: false,

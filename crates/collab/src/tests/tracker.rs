@@ -125,7 +125,7 @@ fn the_server_enforces_guarded_columns_for_everyone_and_tells_the_author() {
 
     // The rules of a restricted column belong to the people who may edit it.
     let mut other = tracker_book();
-    Arc::make_mut(&mut other).names.retain(|n| !n.name.starts_with("_gc_dex_tracker"));
+    Arc::make_mut(&mut other).names_mut().retain(|n| !n.name.starts_with("_gc_dex_tracker"));
     let mut names = WbPatch::default();
     names.fields.insert("names".into(), serde_json::to_value(&other.names).expect("names"));
     send_raw(&b, &rb, 904, names);

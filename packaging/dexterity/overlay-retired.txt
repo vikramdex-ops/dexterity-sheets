@@ -31,3 +31,31 @@ apps/gridcraft/src/app_dirs.rs: .map(|c| c.join("dexterity-sheets")),
 # GridCraft 0.21 added a minimum column count to `write_delimited`; the tab-separated writer keeps
 # the byte order mark with the new argument (rule and marker on csv.rs).
 crates/xlsx/src/csv.rs: write_delimited(sheet, b'\t', MAX_CSV_BYTES, false, cell_text).map(dex::with_bom)
+
+# GridCraft main after 0.20.0 (ecf2ba8094) rewrote `walk` in the CLI's check.rs: `seen` is gone and `rescan` is
+# a Unix-only parameter, so nothing is "only used in recursion" on Windows any more and the lint
+# allowance Dexterity added there is not needed.
+apps/gridcraft-cli/src/check.rs: #[cfg_attr(not(unix), allow(clippy::only_used_in_recursion))]
+
+# GridCraft main after 0.20.0 (ecf2ba8094) moved the whole CLI out of main.rs into lib.rs (`run`) and args.rs
+# (clap). DEXSHEETS_LOCALE now lives in apps/gridcraft-cli/src/dex_locale.rs, called from lib.rs,
+# with its --help line in args.rs (reapply_overlay.py rules, check_overlay.py markers). Same
+# behaviour: an unknown locale exits 1 before any command runs (message now `error: ...`).
+apps/gridcraft-cli/src/main.rs: Ok(())
+apps/gridcraft-cli/src/main.rs: if let Err(e) = apply_locale() {
+apps/gridcraft-cli/src/main.rs: use gridcraft_engine::core::locale::{Locale, set_locale};
+apps/gridcraft-cli/src/main.rs: set_locale(l);
+apps/gridcraft-cli/src/main.rs: match std::env::var("DEXSHEETS_LOCALE") {
+apps/gridcraft-cli/src/main.rs:   DEXSHEETS_LOCALE=en-IN|en-US   regional settings for typed dates/numbers and display (default en-US)";
+apps/gridcraft-cli/src/main.rs: return ExitCode::FAILURE;
+apps/gridcraft-cli/src/main.rs: Ok(name) if !name.trim().is_empty() => {
+apps/gridcraft-cli/src/main.rs: fn apply_locale() -> Result<(), String> {
+apps/gridcraft-cli/src/main.rs: environment:
+apps/gridcraft-cli/src/main.rs: eprintln!("gridcraft-cli: {e}");
+apps/gridcraft-cli/src/main.rs:   gridcraft-cli version
+apps/gridcraft-cli/src/main.rs: let l = Locale::preset(&name).ok_or_else(|| format!("DEXSHEETS_LOCALE={name}: unknown locale (en-US, en-IN)"))?;
+apps/gridcraft-cli/src/main.rs: _ => Ok(()),
+
+# GridCraft main after 0.20.0 (ecf2ba8094) imports `Sheet` in fmla.rs too; the Dexterity import is now
+# `use gridcraft_model::{Formula, Sheet, Workbook};`.
+crates/xlsx/src/fmla.rs: use gridcraft_model::{Formula, Workbook};

@@ -681,8 +681,10 @@ fn formula_evidence(
         return out;
     };
     match err {
-        CellError::Ref => ref_evidence(wb, &shown, f, expr, &mut out),
-        CellError::Name => {
+        // The evaluation-only forms (GridCraft after 0.20.0) show as #REF! and #NAME? and are
+        // explained the same way.
+        CellError::Ref | CellError::UnavailableWorkbook => ref_evidence(wb, &shown, f, expr, &mut out),
+        CellError::Name | CellError::UnavailableFunction => {
             let (funcs, names) = unknown_names(wb, sheet, expr);
             for n in funcs {
                 out.push(format!("{n} is not a function this program knows, and no defined name is called {n}."));
