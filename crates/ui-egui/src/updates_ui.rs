@@ -218,16 +218,6 @@ pub(crate) fn show(_app: &mut SheetApp, _ctx: &egui::Context) {}
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn start_pending_update(_app: &mut SheetApp) {}
 
-/// Official GridCraft's check-result dialog (`craft_update`'s `UpdateCheckDialog`) links to its
-/// release list on a failed or rate-limited check, and `framework.rs` forwards that link to the
-/// host. Dexterity Sheets never opens that dialog: what a check found is shown by its own windows
-/// (`dex_ui::releases`, drawn from `collab_ui::update_badge`). So there is never a link of that
-/// dialog to forward.
-#[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn result_releases_link(_app: &SheetApp) -> Option<String> {
-    None
-}
-
 #[cfg(not(target_arch = "wasm32"))]
 fn http(version: &str) -> Result<craft_update::Http, String> {
     craft_update::Http::new(&format!("DexteritySheets/{version}"))
