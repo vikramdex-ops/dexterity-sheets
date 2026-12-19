@@ -54,6 +54,26 @@ def replace(path, old, new, required=True):
 
 # ---- Workspace: our crates and where they sit in the layering ----------------------------------
 insert("Cargo.toml", 'gridcraft-collab = { path = "crates/collab" }', 'gridcraft-pdf = { path = "crates/pdf" }\n', 'gridcraft-collab = { path = "crates/collab" }\n')
+
+# craft-pdf's `content` feature (on through craft-print on Windows) needs craft-libs' own vendored
+# hayro-syntax (`TypedIter::committed`); craft-libs patches it only in its own workspace. Since
+# GridCraft moved to craft-libs d525cf04 (after 0.20.0) the Windows build fails without this
+# patch. It follows craft-pdf's craft-libs revision; skipped once upstream patches it itself.
+s = read("Cargo.toml")
+rev = re.search(r'^craft-pdf = \{ git = "https://github.com/storytold/craft-libs", rev = "([0-9a-f]{40})"', s, re.M)
+HAYRO_PATCH = 'hayro-syntax = { git = "https://github.com/storytold/craft-libs", rev = "%s" }\n'
+if not rev:
+    problems.append("Cargo.toml: craft-pdf's craft-libs rev not found (hayro-syntax patch)")
+elif re.search(r"^hayro-syntax = ", s.split("[patch.crates-io]", 1)[-1], re.M) is None and "[patch.crates-io]" in s:
+    head, tail = s.split("[patch.crates-io]\n", 1)
+    tail = re.sub(r"\A((?:[^\n\[][^\n]*\n)*)", lambda m: m.group(1)
+        + "# Dexterity Sheets: craft-pdf's `content` feature (on through craft-print on Windows) calls\n"
+        + "# `TypedIter::committed`, which only craft-libs' own vendored hayro-syntax has; craft-libs patches\n"
+        + "# it in its workspace, which a dependent does not inherit. Same storytold revision as craft-libs.\n"
+        + HAYRO_PATCH % rev.group(1), tail, count=1)
+    write("Cargo.toml", head + "[patch.crates-io]\n" + tail)
+else:
+    write("Cargo.toml", re.sub(r'^(hayro-syntax = \{ git = "https://github.com/storytold/craft-libs", rev = ")[0-9a-f]{40}(" \})', lambda m: m.group(1) + rev.group(1) + m.group(2), s, flags=re.M))
 LAYERS = "xtask/src/layers.rs"
 insert(
     LAYERS,

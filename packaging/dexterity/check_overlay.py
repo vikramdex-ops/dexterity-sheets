@@ -17,6 +17,7 @@ import sys
 # (file, marker that must be present, what it does)
 HOOKS = [
     ("Cargo.toml", 'gridcraft-collab = { path = "crates/collab" }', "workspace dependency on the collab crate"),
+    ("Cargo.toml", 'hayro-syntax = { git = "https://github.com/storytold/craft-libs"', "craft-pdf builds on Windows (craft-libs' vendored hayro-syntax)"),
     ("xtask/src/layers.rs", '("collab", Class::Layer(6))', "layering rule for collab"),
     ("xtask/src/layers.rs", '&["collab", "ui-egui"]', "ui-egui may use collab"),
     ("xtask/src/layers.rs", '("server-manager", Class::Layer(7))', "layering rule for the Server Manager"),
