@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <sub><!-- dex:release -->Version <b>1.9.4</b> · 17 December 2026 · based on GridCraft 0.20.0<!-- /dex:release --> · Windows 10 and 11 · no administrator rights needed · updates itself</sub>
+  <sub><!-- dex:release -->Version <b>1.9.5</b> · 21 December 2026 · based on GridCraft 0.20.0<!-- /dex:release --> · Windows 10 and 11 · no administrator rights needed · updates itself</sub>
 </p>
 
 <p align="center">
@@ -108,10 +108,11 @@
 ## What's new
 
 <!-- dex:whatsnew -->
-- More fixes and improvements from official GridCraft (still GridCraft 0.20.0): 7 changes, the newest below. The release notes on GitHub list them all.
-- Office server: a change the server saves to its own files (such as a workbook's project, rules or the people list) no longer fails now and then with "access denied" while a virus scanner or the Windows search indexer is looking at the file; the server waits a moment and tries again.
+- More fixes and improvements from official GridCraft (still GridCraft 0.20.0): 48 changes, the newest below. The release notes on GitHub list them all.
+- From GridCraft: functions: REGEXEXTRACT spills all matches across a row
+- From GridCraft: Dependencies: move every craft-libs crate to d525cf04 (unblocks #5022)
 
-[Everything in 1.9.4](https://github.com/vikramdex-ops/dexterity-sheets/releases/tag/v1.9.4).
+[Everything in 1.9.5](https://github.com/vikramdex-ops/dexterity-sheets/releases/tag/v1.9.5).
 <!-- /dex:whatsnew -->
 
 Dexterity Sheets is built on the open-source [GridCraft](https://github.com/storytold/gridcraft)

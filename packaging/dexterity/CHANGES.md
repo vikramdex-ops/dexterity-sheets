@@ -9,6 +9,8 @@ its newest changes); the release notes on GitHub list every one of them with its
 
 ## Unreleased
 
+## 1.9.5 · 21 December 2026
+
 - More fixes and improvements from official GridCraft (still GridCraft 0.20.0): 48 changes, the newest below. The release notes on GitHub list them all.
 - From GridCraft: functions: REGEXEXTRACT spills all matches across a row
 - From GridCraft: Dependencies: move every craft-libs crate to d525cf04 (unblocks #5022)
