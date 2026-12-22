@@ -190,3 +190,11 @@ crates/numfmt/src/tests.rs: let (f, overflow) = crate::dex::as_typed(|| fmt.form
 # Not lost: the import is now `use parse::{CondOp, DatePart, SecKind, Section, System, Tok};` (GridCraft
 # added `System`; Dexterity's `CondOp` kept).
 crates/numfmt/src/lib.rs: use parse::{CondOp, DatePart, SecKind, Section, Tok};
+
+# GridCraft main after 0.20.0 (69047784, "patch craft-libs' vendored hayro crates so craft-pdf
+# compiles") now patches hayro-syntax (and hayro-jbig2) to craft-libs' vendored copy itself, at
+# the same craft-libs revision. Dexterity's own patch line is replaced by upstream's (the
+# check_overlay.py marker still matches it); only Dexterity's comment above it goes.
+Cargo.toml: # Dexterity Sheets: craft-pdf's `content` feature (on through craft-print on Windows) calls
+Cargo.toml: # `TypedIter::committed`, which only craft-libs' own vendored hayro-syntax has; craft-libs patches
+Cargo.toml: # it in its workspace, which a dependent does not inherit. Same storytold revision as craft-libs.
