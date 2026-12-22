@@ -96,7 +96,9 @@ Nothing in it needs an AI service, an API key or any secret.
    lists exactly one Dexterity Sheets of the new version, start it, calculate a formula through
    its control channel and uninstall it.
 5. **Promote**: `main` is fast-forwarded to the tested candidate. If someone pushed to `main`
-   meanwhile, nothing is forced; the next run merges again on top of their work.
+   meanwhile (the daily Excel watch does), nothing is forced: a new run starts at once and merges
+   again on top of their work. A candidate that came from `sync/pending` is resumed the same way;
+   it never waits for a fix it does not need.
 6. **Release**: checksums verified, a *draft* release with every file, the upload checked, then
    published as "latest". Office servers never see a half-uploaded release.
 7. **Docs**: the README's version and "what's new" blocks are refreshed from the release notes;
@@ -133,8 +135,10 @@ It stops only for what a rule cannot decide, and then it leaves the work ready:
   anything `main` got meanwhile, re-applies the hooks, regenerates, formats, completes
   `Cargo.lock`, bumps the version and runs the whole pipeline. Do not merge the pull request and
   do not push to `main`; it closes by itself when `main` has the result.
-- A candidate that merged but failed its tests or its build is put on `sync/pending` too. Push
-  the fix there; the next run tests it again.
+- A candidate that merged but failed its tests or its build is put on `sync/pending` too, and
+  the sync tests it **once more by itself** (a flaky test, a lost runner or a GitHub outage needs
+  no fix). If it fails again, push the fix there; the next run tests it. To test it again without
+  a fix: Actions › Upstream sync › Run workflow, tick *retry*.
 - While nobody has touched a parked merge, each run starts again from the newest upstream (the
   conflict may be gone). Once it has a commit of yours it is yours: the sync only ever finishes
   it.
