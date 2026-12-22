@@ -1,7 +1,19 @@
 //! Dexterity Sheets desktop app (GridCraft-based; the binary is `DexteritySheets`).
 //!
+<<<<<<< Dexterity Sheets
 //! Usage: `DexteritySheets [--control <port> [--control-token <token>] [--automation-read-root <dir>]
 //! [--automation-write-root <dir>]] [--sample <name>] [files…]`
+||||||| before
+//! Usage: `gridcraft [--control <port> [--control-token <token>] [--automation-read-root <dir>]
+//! [--automation-write-root <dir>]] [--sample <name>] [files…]`
+=======
+//! Usage: `gridcraft [--control <port> [--control-token <token>] [--automation-read-root <dir>]
+//! [--automation-write-root <dir>]] [--sample <name>] [--region <tag>] [files…]`
+//!
+//! `--region <tag>` (or `--region=<tag>`) overrides the saved region for DATEVALUE and
+//! TIMEVALUE for this launch before the first workbook recalculation. The default is en-US; this choice
+//! is independent of interface language and does not change canonical command input.
+>>>>>>> official GridCraft
 //!
 //! `--control <port>` (or `GRIDCRAFT_CONTROL_PORT`) serves the framework's loopback control server
 //! for the whole run (`craft_automation::server`, the one agents reach through the ArtCraft
@@ -190,6 +202,7 @@ fn log_dir() -> Option<std::path::PathBuf> {
     app_dirs::log_dir()
 }
 
+/// Load saved interface and engine preferences, canonicalizing unsupported legacy region tags.
 fn load_prefs(app: &mut SheetApp) {
     if !prefs_enabled() {
         return;
@@ -208,12 +221,15 @@ fn load_prefs(app: &mut SheetApp) {
         app.ui.language = language;
     }
     if let Ok(b) = std::fs::read(dir.join("prefs.json"))
-        && let Ok(p) = serde_json::from_slice(&b)
+        && let Ok(p) = serde_json::from_slice::<gridcraft_engine::Prefs>(&b)
     {
         app.session.prefs = p;
+        // Preference files may predate regions or contain an unsupported tag.
+        app.session.prefs.region = app.session.region().tag.into();
     }
 }
 
+/// Persist interface preferences and deliberate engine choices; session-only overrides are excluded.
 fn save_prefs(app: &SheetApp) {
     if !prefs_enabled() {
         return;
@@ -272,6 +288,13 @@ fn services() -> Services {
                 .add_filter("Excel 97-2003 Workbook (import)", &["xls"])
                 .add_filter("Excel Binary Workbook (data import)", &["xlsb"])
                 .add_filter("OpenDocument Spreadsheet (data import)", &["ods"])
+                .add_filter("CSV", &["csv"])
+                .pick_file()
+                .and_then(|p| p.to_str().map(str::to_string))
+        })),
+        pick_text: Some(Box::new(|| {
+            rfd::FileDialog::new()
+                .add_filter("Text files", &["csv", "tsv", "txt", "json"])
                 .add_filter("CSV", &["csv"])
                 .pick_file()
                 .and_then(|p| p.to_str().map(str::to_string))
@@ -434,6 +457,7 @@ struct DesktopArgs {
     /// option): the launch is refused rather than run with other folders.
     invalid: Option<String>,
     sample: Option<String>,
+    region: Option<&'static gridcraft_engine::core::Region>,
     files: Vec<String>,
 }
 
@@ -441,7 +465,7 @@ impl std::fmt::Debug for DesktopArgs {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         // Destructured without `..`, so a field added later does not compile until it is decided
         // here whether it may appear in diagnostics.
-        let Self { control_port, control_token, read_root, write_root, invalid, sample, files } = self;
+        let Self { control_port, control_token, read_root, write_root, invalid, sample, region, files } = self;
         f.debug_struct("DesktopArgs")
             .field("control_port", control_port)
             .field("control_token", &control_token.as_ref().map(|_| "<redacted>"))
@@ -449,6 +473,7 @@ impl std::fmt::Debug for DesktopArgs {
             .field("write_root", write_root)
             .field("invalid", invalid)
             .field("sample", sample)
+            .field("region", &region.map(|r| r.tag))
             .field("files", files)
             .finish()
     }
@@ -486,6 +511,21 @@ fn desktop_args(args: &[String], control_port: Option<u16>, control_token: Optio
             "--sample" => {
                 i += 1;
                 parsed.sample = Some(args.get(i).cloned().unwrap_or_else(|| "sales".into()));
+            }
+            flag if flag == "--region" || flag.starts_with("--region=") => {
+                let value = flag.strip_prefix("--region=").or_else(|| {
+                    i += 1;
+                    args.get(i).map(String::as_str)
+                });
+                let result = value
+                    .ok_or_else(|| "--region needs a tag such as en-GB or it-IT".to_owned())
+                    .and_then(|tag| gridcraft_engine::find_region(tag).map_err(|e| format!("--region: {e}")));
+                match result {
+                    Ok(region) => parsed.region = Some(region),
+                    Err(error) => {
+                        parsed.invalid.get_or_insert(error);
+                    }
+                }
             }
             a if a.starts_with("-psn_") => {}
             a => parsed.files.push(a.to_string()),
@@ -606,14 +646,28 @@ fn main() -> eframe::Result<()> {
             None => logger.no_file(),
         }
     }
+<<<<<<< Dexterity Sheets
     // Regional settings (date order and separator, digit grouping) before any workbook is read.
     regional::apply();
     let mut session = Session::new();
+||||||| before
+    let mut session = Session::new();
+=======
+    let mut app = SheetApp::new(Session::new(), services());
+    app.watch_desktop_theme();
+    // Load the saved region and then the explicit override before a sample, blank workbook
+    // or command-line file can perform its first recalculation.
+    load_prefs(&mut app);
+    if let Some(region) = parsed.region {
+        app.session.set_region_override(region);
+    }
+>>>>>>> official GridCraft
     if let Some(s) = &sample
-        && let Err(e) = session.execute("file.new", json!({"sample": s}))
+        && let Err(e) = app.session.execute("file.new", json!({"sample": s}))
     {
         log::warn!("sample {s}: {e}");
     }
+<<<<<<< Dexterity Sheets
     let mut app = SheetApp::new(session, services());
     // Dexterity Sheets: crash recovery, links and notifications belong to the desktop app only.
     gridcraft_ui_egui::dex_ui::enable_desktop();
@@ -625,10 +679,26 @@ fn main() -> eframe::Result<()> {
     }
     load_prefs(&mut app);
     // Stamp the startup workbook's author from the persisted user name.
+||||||| before
+    let mut app = SheetApp::new(session, services());
+    app.watch_desktop_theme();
+    // The updater is a stable-only service: a nightly is installed, replaced and updated by the
+    // Launcher, so it never checks for one, never prompts and never writes craft-update's state.
+    if !nightly {
+        app.start_update_check();
+    }
+    load_prefs(&mut app);
+    // Stamp the startup workbook's author from the persisted user name.
+=======
+>>>>>>> official GridCraft
     if app.session.documents().is_empty() {
         app.session.new_workbook();
     }
     app.after_engine(); // Show warnings from the sample.
+    // Nightly installations are updated by the Launcher.
+    if !nightly {
+        app.start_update_check();
+    }
     // Nightly session health: the record is written before the window exists and finished by
     // `on_exit`. A record left by an interrupted run is reported once, then cleared on the next
     // clean quit.
@@ -761,6 +831,114 @@ fn main() -> eframe::Result<()> {
     // second of the two calls a no-op, so a successor's record is never touched.
     nightly_session::finish_once(&session_watch, nightly_notice_shown);
     result
+}
+
+#[cfg(test)]
+mod region_tests {
+    use super::desktop_args;
+
+    /// Build owned startup arguments for synthetic parser tests.
+    fn args(values: &[&str]) -> Vec<String> {
+        values.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn region_override_preserves_other_startup_arguments() {
+        let parsed = desktop_args(
+            &args(&["--control", "7979", "--control-token", "fixture", "--region", "it-IT", "--sample", "sales", "book.xlsx"]),
+            None,
+            None,
+        );
+        assert_eq!(parsed.control_port, Some(7979));
+        assert_eq!(parsed.control_token.as_deref(), Some("fixture"));
+        assert_eq!(parsed.sample.as_deref(), Some("sales"));
+        assert_eq!(parsed.files, ["book.xlsx"]);
+        assert_eq!(parsed.region.map(|r| r.tag), Some("it-IT"));
+        assert!(parsed.invalid.is_none());
+        assert!(desktop_args(&args(&["book.xlsx"]), None, None).region.is_none());
+    }
+
+    #[test]
+    fn region_override_stops_at_file_delimiter() {
+        let files = ["--region=invalid", "--region", "--control", "book.xlsx"];
+        let argv = args(&[&["--"][..], &files].concat());
+        let parsed = desktop_args(&argv, None, None);
+        assert_eq!(parsed.files, args(&files));
+        assert!(parsed.region.is_none() && parsed.invalid.is_none());
+    }
+
+    #[test]
+    fn region_override_preserves_other_option_values() {
+        for option in ["--control", "--control-token", "--sample"] {
+            for payload in ["--region=it-IT", "--region"] {
+                let parsed = desktop_args(&args(&[option, payload, "--region", "en-GB", "book.xlsx"]), None, None);
+                assert_eq!(parsed.region.map(|r| r.tag), Some("en-GB"));
+                assert_eq!(parsed.files, ["book.xlsx"]);
+                assert!(parsed.invalid.is_none());
+            }
+        }
+        let parsed = desktop_args(&args(&["--automation-read-root", "--region", "en-GB", "book.xlsx"]), None, None);
+        assert!(parsed.invalid.is_some(), "a missing folder is not repaired by consuming the region flag");
+    }
+
+    #[test]
+    fn region_override_accepts_both_forms_and_canonicalizes_tags() {
+        for (argv, tag) in [(&["--region=en_gb"][..], "en-GB"), (&["--region", "IT_it"][..], "it-IT"), (&["--region=ja-JP"][..], "ja-JP")] {
+            let parsed = desktop_args(&args(argv), None, None);
+            assert_eq!(parsed.region.map(|r| r.tag), Some(tag));
+            assert!(parsed.invalid.is_none());
+        }
+    }
+
+    #[test]
+    fn native_region_override_does_not_persist_across_launches() {
+        for saved in ["en-US", "en-GB"] {
+            let mut s = gridcraft_engine::Session::new();
+            s.prefs = serde_json::from_value(serde_json::json!({"region": saved})).unwrap();
+            let region = desktop_args(&args(&["--region=it_IT"]), None, None).region;
+            s.set_region_override(region.unwrap());
+            s.new_workbook();
+            s.execute("cell.set", serde_json::json!({"cell":"A1", "input":"=DATEVALUE(\"13/01/2026\")"})).unwrap();
+            assert_eq!(s.region().tag, "it-IT");
+            assert_eq!(s.doc().unwrap().wb.region.tag, "it-IT");
+            assert_eq!(
+                s.doc().unwrap().wb.active().unwrap().value(gridcraft_engine::core::CellRef::new(0, 0)),
+                gridcraft_engine::core::Value::Number(46035.0)
+            );
+            let bytes = serde_json::to_vec(&s.prefs).unwrap();
+            let mut restarted = gridcraft_engine::Session::new();
+            restarted.prefs = serde_json::from_slice(&bytes).unwrap();
+            assert_eq!(restarted.region().tag, saved);
+        }
+    }
+
+    /// Explicit app.region choices replace the transient override, even when selecting its current tag.
+    #[test]
+    fn native_region_override_preserves_deliberate_preference_changes() {
+        for chosen in ["it-IT", "ja-JP", "en-US"] {
+            let mut s = gridcraft_engine::Session::new();
+            let region = desktop_args(&args(&["--region", "it-IT"]), None, None).region;
+            s.set_region_override(region.unwrap());
+            assert!(s.execute("app.region", serde_json::json!({"region":"unsupported"})).is_err());
+            assert_eq!(s.region().tag, "it-IT");
+            assert_eq!(s.prefs.region, "en-US");
+            s.execute("app.region", serde_json::json!({"region": chosen})).unwrap();
+            s.new_workbook();
+            assert_eq!(s.region().tag, chosen);
+            assert_eq!(s.doc().unwrap().wb.region.tag, chosen);
+            let mut restarted = gridcraft_engine::Session::new();
+            restarted.prefs = serde_json::from_slice(&serde_json::to_vec(&s.prefs).unwrap()).unwrap();
+            assert_eq!(restarted.region().tag, chosen);
+        }
+    }
+
+    #[test]
+    /// Reject missing values and unsupported tags before any workbook is opened.
+    fn region_override_rejects_missing_and_unsupported_tags() {
+        for values in [&["--region"][..], &["--region", "--sample"], &["--region="], &["--region=unknown"], &["--region=42"]] {
+            assert!(desktop_args(&args(values), None, None).invalid.is_some(), "{values:?}");
+        }
+    }
 }
 
 #[cfg(test)]
