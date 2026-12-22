@@ -836,7 +836,10 @@ def auto(park):
                     return output(status="waiting", upstream=head, main=git("rev-parse", "HEAD"), unresolved=unresolved, reason=f"the merge parked on {PENDING} is still waiting for its conflicts to be settled")
                 return fresh(park)
             candidate = git("rev-parse", "--verify", "--quiet", f"refs/remotes/origin/{CANDIDATE}", check=False)
-            if candidate and is_ancestor(pending, candidate):
+            # A candidate built on main as it is now, and not promoted, failed its checks. One
+            # built on an older main may have passed and only found main moved at promote (a
+            # release by hand, 5 Dec 2026): resume, which brings main in, rather than wait for ever.
+            if candidate and is_ancestor(pending, candidate) and is_ancestor("refs/remotes/origin/main", candidate):
                 return output(status="waiting", upstream=recorded_upstream(pending) or "", main=git("rev-parse", "HEAD"), unresolved=[], reason=f"{PENDING} was already tried as a candidate and failed its checks; push a fix to it")
             git("checkout", "-q", "--detach", pending)
             return resume(park)
