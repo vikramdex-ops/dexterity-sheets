@@ -12,7 +12,8 @@ layer never has to be re-written.
 | `apps/gridcraft-server` (DexSheetsServer), `apps/gridcraft-server-manager` | `backstage.rs`: File › Shared page |
 | `crates/ui-egui/src/collab_ui.rs`, `dex_ui.rs`, `dex_ui/` (all Dexterity UI) | `panes.rs`, `grid.rs`, `tabs.rs`, `ribbon.rs`: one call each |
 | `crates/engine/src/cmd/dex.rs`, `cmd/dex/` (Dexterity commands) | `crates/engine/src/lib.rs`: `Session::document_mut`, the command hook |
-| `crates/numfmt/src/dex.rs` (regional settings in number display) | `crates/numfmt/src/render.rs`, `lib.rs`, `parse.rs`: one call where a separator is printed |
+| `crates/numfmt/src/dex.rs` (regional settings in number display; conditional sections as Excel picks them) | `crates/numfmt/src/render.rs`, `lib.rs`, `parse.rs`: one call where a separator is printed or a section is picked |
+| `crates/xlsx/src/fmla/dex.rs` (bare table names written `Table[]`) | `crates/xlsx/src/fmla.rs`: the module and one arm in each of three matches; `write.rs`: one line |
 | `crates/xlsx/src/array_formula/dex.rs` (formulas Excel would show with `@`) | `crates/xlsx/src/array_formula.rs`: one `if` in `export` |
 | `crates/xlsx/src/csv/dex.rs` (dates in text files, byte order mark on saved CSV/TSV) | `crates/xlsx/src/csv.rs`: one call each (since GridCraft 0.20) |
 | | `crates/mcp/src/agents.rs`: Dexterity Sheets' settings folder names (the window and `gridcraft-cli mcp` share it, since GridCraft 0.21) |
@@ -189,14 +190,32 @@ with GridCraft 0.18.0 merged, the files with Dexterity changes and no marker wer
 
 | Where | Lines added here | What |
 |---|---|---|
-| `crates/core/src/parse.rs` (and `pub mod locale;` in `core/src/lib.rs`) | 311 | Typed dates and numbers are read with the regional settings: day/month order, date separator, digit grouping, currency (`core/src/locale.rs` itself is ours) |
-| `crates/numfmt/src/lib.rs` (`select`, `Selected`) and `parse.rs` (`Cond::negative_only`) | about 80 | Which section a conditional number format picks, and when it shows the minus sign, as Excel does |
-| `crates/xlsx/src/fmla.rs` (`TableNames`) | 133 | Bare table names are written as `Table[]` (the two calls into it have markers) |
-| `crates/xlsx/src/tables.rs` | 22 | Built-in format ids ask the locale first; id 47 is `mm:ss.0`; only locale-independent ids are written as ids |
 | `crates/engine/src/cmd/file.rs`, `crates/functions/src/engineering.rs` | 9 and 3 | Small changes (see `git diff $(cat packaging/dexterity/GRIDCRAFT_COMMIT) -- <file>`) |
 | `apps/gridcraft-cli/src/main.rs`, `check.rs` | 24 and 2 | `DEXSHEETS_LOCALE` for the command-line tool; a lint allowance for Windows |
 | `apps/gridcraft/build.rs`, `packaging/windows/*`, `packaging/{icons.sh,linux,macos,freebsd}`, `xtask/src/ico.rs` | | The executable's, the icon's and the installer's names |
-| Tests inside upstream's test files: `crates/numfmt/src/tests.rs` (225), `crates/engine/src/tests.rs` (72), `crates/xlsx/src/tests/{csv_tests,locale_numfmt,array_export}.rs`, `crates/engine/src/{cmd/edit,io}/tests.rs` | | Dexterity's tests of the changes above (new tests belong in a Dexterity-owned test file) |
+
+Moved out on 22 December 2026 (GridCraft `ecf2ba8094`), so that these files now carry only hook
+lines that `reapply_overlay.py` places on upstream's own copy:
+
+| Upstream file | Dexterity's code is now in | What |
+|---|---|---|
+| `crates/numfmt/src/lib.rs` (`select`), `parse.rs` (`Cond::negative_only`) | `crates/numfmt/src/dex.rs` (`select`) | Which section a conditional number format picks, and when it shows the minus sign |
+| `crates/xlsx/src/fmla.rs` | `crates/xlsx/src/fmla/dex.rs` (`TableNames`) | Bare table names are written as `Table[]` |
+| `crates/numfmt/src/tests.rs`, `crates/engine/src/tests.rs`, `crates/xlsx/src/tests/csv_tests.rs` | `crates/numfmt/src/dex/display_tests.rs`, `crates/engine/src/tests/dex.rs`, `crates/xlsx/src/tests/csv_tests/dex.rs` | Dexterity's own tests that do not depend on the regional settings (a `dex.rs` child module sees the parent's helpers; new tests go there) |
+
+Left where they are until the owner decides between Dexterity's regional settings
+(`crates/core/src/locale.rs`) and the `Region` official GridCraft added after `ecf2ba8094`:
+
+| Where | What |
+|---|---|
+| `crates/core/src/parse.rs` (and `pub mod locale;` in `core/src/lib.rs`) | Typed dates and numbers are read with the regional settings: day/month order, date separator, digit grouping, currency |
+| `crates/xlsx/src/tables.rs` | Built-in format ids ask the locale first; id 47 is `mm:ss.0`; only locale-independent ids are written as ids |
+| Tests: `en_in_display`, `decimal_comma_display` (`crates/numfmt/src/tests.rs`), `en_in_entry_and_display` (`crates/engine/src/tests.rs`), `csv_import_follows_the_locale` (`crates/xlsx/src/tests/csv_tests.rs`), `crates/xlsx/src/tests/locale_numfmt.rs`, the three in `crates/core/src/parse.rs` | Dexterity's tests of the regional settings |
+
+What else stays in upstream's test files are upstream's own assertions changed to what Dexterity
+Sheets does (the byte order mark of saved text, dotted dates as text, the sign of conditional
+formats). Each is a rule in `reapply_overlay.py`; when upstream rewrites such an assertion, the
+rule no longer finds it and the test fails in the sync's CI run.
 
 ## Tests that need the craft-fonts input
 

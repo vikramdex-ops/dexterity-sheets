@@ -1,7 +1,5 @@
 //! GridCraft number formats: Excel format codes (`#,##0.00;[Red](#,##0.00)`, dates, fractions,
-//! scientific…), the General display format and the `TEXT()` worksheet function. Cell display
-//! follows the current [`locale`](gridcraft_core::locale) where Excel does: the date separator
-//! (`/` in a date code), the decimal point, digit grouping and the locale built-in formats.
+//! scientific…), the General display format and the `TEXT()` worksheet function. en-US only.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 #![forbid(unsafe_code)]
 
@@ -17,7 +15,7 @@ use gridcraft_core::{CellError, DateSystem, Value};
 
 pub use decimal::format_general_fit;
 
-use parse::{CondOp, DatePart, SecKind, Section, Tok};
+use parse::{DatePart, SecKind, Section, Tok};
 use render::Out;
 
 /// Width (in characters) of General output in a cell.
@@ -207,10 +205,7 @@ impl NumberFormat {
     /// day) and whether it shows time parts, as `(date, time)`. `None` for any other format and for
     /// elapsed-time codes like `[h]:mm`, whose value is a duration, not a moment.
     pub fn date_shape(&self, value: f64) -> Option<(bool, bool)> {
-        let Selected::Section(s, _) = self.select(value) else { return None };
-        if s.kind != SecKind::Date {
-            return None;
-        }
+        let s = self.select(value).map(|(s, _)| s).filter(|s| s.kind == SecKind::Date)?;
         let parts = || s.toks.iter().filter_map(|t| if let Tok::Date(d) = t { Some(*d) } else { None });
         if parts().any(|d| matches!(d, DatePart::ElapsedH(_) | DatePart::ElapsedM(_) | DatePart::ElapsedS(_))) {
             return None;
@@ -266,68 +261,43 @@ impl NumberFormat {
         }
     }
 
-    /// Picks the number section for `v`: the section and whether the minus sign is dropped (a
-    /// negative section shows the absolute value).
-    ///
-    /// Conditions (in the first two sections only), as observed in Excel 16:
-    /// - a section picked by its own condition drops the sign when only negative numbers meet the
-    ///   condition (`[<0]`, `[<=-5]`, `[=-5]`), and keeps it otherwise (`[<=0]`, `[<10]`, `[>-10]`);
-    /// - first condition only, two sections: the second takes the rest; it drops the sign when the
-    ///   condition's number is zero or below and it isn't `=` (`[>=1000]0;0` shows -5 as `-5`,
-    ///   `[>-10]0;0` shows -20 as `20`);
-    /// - first condition only, three sections: the rest is the second section (no sign) when
-    ///   negative, the third otherwise;
-    /// - second condition only: the first section takes positive numbers, the second those that
-    ///   meet its condition, the third (signed) the rest;
-    /// - both conditions: the third section (signed) takes the rest.
-    ///
-    /// With two sections and nothing left for a value, it can't be shown (`#VALUE!` in `TEXT`,
-    /// `####` in a cell); a single conditional section shows a value outside it as General.
-    fn select(&self, v: f64) -> Selected<'_> {
+    /// Picks the number section for `v`. Returns the section and whether the minus sign is
+    /// dropped (the default negative section shows the absolute value). `None` = General.
+    fn select(&self, v: f64) -> Option<(&Section, bool)> {
+        // Dexterity Sheets: sections with conditions are picked as Excel does (dex.rs).
+        if let Some(picked) = dex::select(self.num_sections(), v) {
+            return picked.section();
+        }
         let secs = self.num_sections();
         let k = secs.len();
-        let Some(s0) = secs.first() else { return Selected::General };
-        let pick = |i: usize, drop: bool| secs.get(i).map_or(Selected::General, |s| Selected::Section(s, drop));
+        let s0 = secs.first()?;
         let c0 = s0.cond;
         let c1 = secs.get(1).and_then(|s| s.cond);
-        match (c0, c1) {
-            (None, None) => {}
-            (Some(c0), None) => {
-                if c0.test(v) {
-                    return pick(0, c0.negative_only());
-                }
-                return match k {
-                    1 => Selected::General,
-                    2 => pick(1, c0.op != CondOp::Eq && c0.value <= 0.0),
-                    _ if v < 0.0 => pick(1, true),
-                    _ => pick(2, false),
-                };
-            }
-            (c0, Some(c1)) => {
-                let first = match c0 {
-                    Some(c0) => c0.test(v).then_some(c0.negative_only()),
-                    None => (v > 0.0).then_some(false),
-                };
-                if let Some(drop) = first {
-                    return pick(0, drop);
-                }
-                if c1.test(v) {
-                    return pick(1, c1.negative_only());
-                }
-                return if k >= 3 { pick(2, false) } else { Selected::Invalid };
-            }
+        if c0.is_some() || c1.is_some() {
+            let idx = if c0.is_some_and(|c| c.test(v)) {
+                0
+            } else if c1.is_some_and(|c| c.test(v)) {
+                1
+            } else if c0.is_some() && c1.is_some() {
+                2
+            } else if c0.is_none() {
+                0
+            } else {
+                1
+            };
+            // Excel never adds a minus sign in a multi-section conditional format.
+            return secs.get(idx).map(|s| (s, k >= 2));
         }
         if v < 0.0 && k >= 2 {
-            return pick(1, true);
+            return secs.get(1).map(|s| (s, true));
         }
         if v == 0.0 && k >= 3 {
-            return pick(2, false);
+            return secs.get(2).map(|s| (s, false));
         }
-        Selected::Section(s0, false)
+        Some((s0, false))
     }
 
-    /// Formats a number. The flag is true when the value cannot be shown (date out of range, or
-    /// no section for it).
+    /// Formats a number. The flag is true when the value cannot be shown (date out of range).
     /// With `full`, General is not narrowed to the cell width but written by [`general_full`].
     fn format_number(&self, n: f64, sys: DateSystem, full: bool) -> (Formatted, bool) {
         let general_text = |n: f64, width: usize| if full { Some(general_full(n)) } else { format_general_fit(n, width) };
@@ -340,11 +310,11 @@ impl NumberFormat {
         if self.is_general() {
             return (general(n), false);
         }
-        let (sec, drop_sign) = match self.select(n) {
-            Selected::Section(sec, drop) => (sec, drop),
-            Selected::General => return (general(n), false),
-            Selected::Invalid => return (Formatted { text: OVERFLOW.into(), color: None, fill: None, numeric: true }, true),
-        };
+        // Dexterity Sheets: a value no conditional section takes can't be shown (dex.rs).
+        if dex::no_section(self.num_sections(), n) {
+            return (dex::unshowable(), true);
+        }
+        let Some((sec, drop_sign)) = self.select(n) else { return (general(n), false) };
         let minus = n < 0.0 && !drop_sign;
         let out: Option<Out> = match sec.kind {
             SecKind::Text => Some(render::render_text(sec, &general_text(n, GENERAL_WIDTH).unwrap_or_default())),
@@ -638,15 +608,6 @@ pub fn text_function(v: &Value, code: &str, sys: DateSystem) -> Result<String, C
     }
     let (f, overflow) = dex::as_typed(|| fmt.format_number(n, sys, false));
     if overflow { Err(CellError::Value) } else { Ok(f.text) }
-}
-
-/// The section [`NumberFormat::select`] picks for a number.
-enum Selected<'a> {
-    Section(&'a Section, bool),
-    /// Shown as General.
-    General,
-    /// No section takes the number.
-    Invalid,
 }
 
 #[cfg(test)]

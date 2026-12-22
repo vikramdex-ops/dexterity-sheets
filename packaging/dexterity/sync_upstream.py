@@ -109,6 +109,7 @@ OURS = [
     "crates/ui-egui/tests/it/dex_*.rs",
     # Any file named for Dexterity is ours wherever it sits.
     "*/dex_*.rs",
+    "*/dex.rs",
     "*/dex/*",
 ]
 DELETED_BY_US = [
