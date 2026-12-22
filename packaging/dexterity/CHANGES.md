@@ -9,6 +9,10 @@ its newest changes); the release notes on GitHub list every one of them with its
 
 ## Unreleased
 
+- More fixes and improvements from official GridCraft (still GridCraft 0.20.0): 3 changes, the newest below. The release notes on GitHub list them all.
+- From GridCraft: xlsx: typed dates with a negative UTC offset are read, not blank
+- From GridCraft: Dependencies: patch craft-libs' vendored hayro crates so craft-pdf compiles
+
 ## 1.9.6 · 22 December 2026
 
 - Regional formats: Dexterity Sheets now uses GridCraft's regions. Dates, numbers and grouping still follow your Windows regional settings by default; a region given with `--region`, or one saved in the settings other than English (United States), now takes their place, and then typed text and display both follow that region.
