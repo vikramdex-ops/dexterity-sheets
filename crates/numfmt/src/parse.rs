@@ -102,15 +102,6 @@ pub(crate) struct Cond {
 }
 
 impl Cond {
-    /// True when only negative numbers meet the condition (`[<0]`, `[<=-1]`, `[=-5]`).
-    pub(crate) fn negative_only(&self) -> bool {
-        match self.op {
-            CondOp::Lt => self.value <= 0.0,
-            CondOp::Le | CondOp::Eq => self.value < 0.0,
-            CondOp::Ne | CondOp::Gt | CondOp::Ge => false,
-        }
-    }
-
     pub(crate) fn test(&self, v: f64) -> bool {
         match self.op {
             CondOp::Eq => v == self.value,

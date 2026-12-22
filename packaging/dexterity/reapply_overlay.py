@@ -528,12 +528,27 @@ replace(
 )
 
 # ---- XLSX formulas: the fast path must still spell bare table names `Table[]` ------------------
+# The code is in fmla/dex.rs (`TableNames`, set by the workbook writer); fmla.rs asks it by name.
 insert(
     "crates/xlsx/src/fmla.rs",
-    "Expr::Name(n) => is_table(n)",
+    "pub(crate) mod dex;",
+    "use gridcraft_model::{Formula, Sheet};\n",
+    "\n// Dexterity Sheets: fmla/dex.rs (a bare table name is written `Table[]`).\npub(crate) mod dex;\n",
+)
+insert(
+    "crates/xlsx/src/fmla.rs",
+    "Expr::Name(n) => dex::is_table(n)",
     "            Expr::Struct(_) => true,\n",
-    "            // Dexterity Sheets: a bare table name is written `Table[]` (see [`TableNames`]).\n"
-    "            Expr::Name(n) => is_table(n),\n",
+    "            // Dexterity Sheets: a bare table name is written `Table[]` (fmla/dex.rs).\n"
+    "            Expr::Name(n) => dex::is_table(n),\n",
+)
+insert(
+    "crates/xlsx/src/fmla.rs",
+    "Expr::Name(n) if dex::is_table(&n)",
+    "        Expr::Struct(st) => Expr::Name(gridcraft_formula::printer::struct_ref_file(&st)),\n",
+    "        // Dexterity Sheets: nor a bare table name: `=VLOOKUP(x,MTO,4,FALSE)` is `MTO[]` in a file\n"
+    "        // (else `#NAME?`).\n"
+    '        Expr::Name(n) if dex::is_table(&n) => Expr::Name(format!("{n}[]")),\n',
 )
 # The arm sits wherever upstream strips the `_xlpm.` prefixes of a formula read from a file: in
 # `from_file` itself at first, in `strip_param_prefixes` since upstream split that out.
@@ -544,8 +559,8 @@ for indent in ("        ", "            "):
             FMLA,
             "Expr::Name(s.table)",
             f"{indent}Expr::Call(n, args) => Expr::Call(strip_param_prefix(n), args),\n",
-            f"{indent}// Dexterity Sheets: `Table[]` is how a bare table name is spelled in a file (see\n"
-            f"{indent}// [`TableNames`]); it reads back as the bare name, the same range, so a formula keeps\n"
+            f"{indent}// Dexterity Sheets: `Table[]` is how a bare table name is spelled in a file\n"
+            f"{indent}// (fmla/dex.rs); it reads back as the bare name, the same range, so a formula keeps\n"
             f"{indent}// the text it was typed with. Tables and defined names share one namespace.\n"
             f"{indent}Expr::Struct(s) if !s.table.is_empty() && s.specifiers.is_empty() && s.col_start.is_none() && s.col_end.is_none() => {{\n"
             f"{indent}    Expr::Name(s.table)\n"
@@ -558,9 +573,9 @@ else:
 WRITE_ANCHOR = "    validate_xlsx_workbook(wb)?;\n" if "    validate_xlsx_workbook(wb)?;\n" in read("crates/xlsx/src/write.rs") else "    check_sheet_names(wb)?;\n"
 insert(
     "crates/xlsx/src/write.rs",
-    "crate::fmla::TableNames::of(wb)",
+    "crate::fmla::dex::TableNames::of(wb)",
     WRITE_ANCHOR,
-    "    // Formulas written from here on spell this workbook's bare table names `Table[]`.\n    let _tables = crate::fmla::TableNames::of(wb);\n",
+    "    // Formulas written from here on spell this workbook's bare table names `Table[]`.\n    let _tables = crate::fmla::dex::TableNames::of(wb);\n",
 )
 
 # ---- Text files: the regional settings decide a date that reads both ways (crates/xlsx/src/csv/dex.rs)
@@ -625,12 +640,23 @@ replace(
 )
 if "dex::with_bom" not in read(CSV).split("pub fn write_tsv", 1)[-1].split("\n}\n", 1)[0]:
     problems.append(f"{CSV}: write_tsv no longer adds the byte order mark (rule text not found)")
+replace(
+    CSV,
+    "(CRLF line ends, UTF-8 without BOM). `cell_text` gives\n",
+    "(CRLF line ends, UTF-8 with a byte order\n"
+    "/// mark, as Excel's \"CSV UTF-8\": without it Excel reads the file in the system code page and `₹`,\n"
+    "/// `°`, `±`, `Ø` come out garbled; an empty sheet is an empty file). `cell_text` gives\n",
+    required=False,
+)
+replace(CSV, "/// [`write_csv`] with the output cap `limit` (bytes) given.\n", "/// [`write_csv`] with the output cap `limit` (bytes) given, and no byte order mark.\n", required=False)
 # Upstream's tests of the `sep=` line, with the byte order mark Dexterity's saved text starts with.
 csv_tests = "crates/xlsx/src/tests/csv_tests.rs"
 s = read(csv_tests)
 for old, new in [
     ('assert_eq!(saved, b"sep=,\\r\\nsep=;\\r\\nvalue\\r\\n");', 'assert_eq!(saved, b"\\xEF\\xBB\\xBFsep=,\\r\\nsep=;\\r\\nvalue\\r\\n");'),
     ('.unwrap(), b"separator\\r\\n");', '.unwrap(), b"\\xEF\\xBB\\xBFseparator\\r\\n");'),
+    ('    assert_eq!(out, ",,,\\r\\n,', '    // UTF-8 with a byte order mark, as Excel\'s CSV UTF-8.\n    assert_eq!(out, "\\u{FEFF},,,\\r\\n,'),
+    ('semi.starts_with(";;;\\r\\n;a,b;")', 'semi.starts_with("\\u{FEFF};;;\\r\\n;a,b;")'),
     ('assert_eq!(saved, b"a,\\"b,c\\"\\r\\n1,\\"2,3\\"\\r\\n");', 'assert_eq!(saved, b"\\xEF\\xBB\\xBFa,\\"b,c\\"\\r\\n1,\\"2,3\\"\\r\\n");'),
 ]:
     if new not in s and old in s:
@@ -715,6 +741,32 @@ replace(
     "    let (f, overflow) = dex::as_typed(|| fmt.format_number(n, sys, false));\n",
     required=False,
 )
+# Which section a conditional format picks, and when it shows the minus sign, as Excel does
+# (dex.rs `select`): upstream's `select` asks first, and a value no section takes can't be shown.
+insert(
+    f"{NUMFMT}/lib.rs",
+    "dex::select(self.num_sections(), v)",
+    "    fn select(&self, v: f64) -> Option<(&Section, bool)> {\n",
+    "        // Dexterity Sheets: sections with conditions are picked as Excel does (dex.rs).\n"
+    "        if let Some(picked) = dex::select(self.num_sections(), v) {\n            return picked.section();\n        }\n",
+)
+insert(
+    f"{NUMFMT}/lib.rs",
+    "dex::no_section(self.num_sections(), n)",
+    "        let Some((sec, drop_sign)) = self.select(n) else { return (general(n), false) };\n",
+    "        // Dexterity Sheets: a value no conditional section takes can't be shown (dex.rs).\n"
+    "        if dex::no_section(self.num_sections(), n) {\n            return (dex::unshowable(), true);\n        }\n",
+    after=False,
+)
+# Upstream's own test of the minus sign in conditional formats, with what Excel shows (the rest of
+# Dexterity's tests are in dex/display_tests.rs).
+replace(
+    f"{NUMFMT}/tests.rs",
+    '    assert_eq!(f("[<1]0.00;0", -5.0), "5.00");\n    assert_eq!(f("[>=1000]0,\\"K\\";0", -5.0), "5");\n',
+    "    // Dexterity Sheets: a condition that admits more than negative numbers keeps the minus sign,\n"
+    "    // and the second section of `[>=1000]…;…` takes everything else, signed (observed in Excel).\n"
+    '    assert_eq!(f("[<1]0.00;0", -5.0), "-5.00");\n    assert_eq!(f("[>=1000]0,\\"K\\";0", -5.0), "-5");\n',
+)
 replace(
     f"{NUMFMT}/tests.rs",
     "    let (f, overflow) = fmt.format_number(n, sys, false);\n",
@@ -757,6 +809,14 @@ replace(
     required=False,
 )
 replace(RENDER, '            parts.set_piece(p, ".");\n', "            parts.set_piece(p, crate::dex::ctx().decimal.encode_utf8(&mut [0; 4]));\n", required=False)
+
+# ---- Dexterity's tests live in `dex.rs` child modules of upstream's test files -------------------
+# One `mod dex;` line each; the child module sees the parent's helpers through `use super::*`.
+for path, after, what in [
+    ("crates/engine/src/tests.rs", "use crate::Session;\n", "tests/dex.rs (tests of Dexterity behaviour in the engine)"),
+    ("crates/xlsx/src/tests/csv_tests.rs", "use craft_csv::{decode_text, parse_records, sniff_delimiter};\n", "tests/csv_tests/dex.rs (byte order mark)"),
+]:
+    insert(path, "mod dex;", after, f"\n// Dexterity Sheets: {what}.\nmod dex;\n")
 
 # ---- Windows packaging: upstream's install-policy check is for GridCraft's identity -----------
 s = read("packaging/windows/package.ps1")
@@ -1011,6 +1071,25 @@ for old, new in [
     # GridCraft's test of serial 60 in a values-only CSV export (1900 and 1904 date systems).
     ('"1900-02-28,1900-02-28T12:00:00,60,60.5,', '"\\u{FEFF}1900-02-28,1900-02-28T12:00:00,60,60.5,'),
     ('"1904-02-29,1904-02-29T12:00:00,1904-03-01,', '"\\u{FEFF}1904-02-29,1904-02-29T12:00:00,1904-03-01,'),
+    # GridCraft's tests of a semicolon CSV saved, exported and saved as bytes.
+    (
+        '    assert_eq!(\n        std::fs::read_to_string(&path).unwrap(),\n        "1;511;184;P3_L1_led;2162PE;16;;1244121406FB',
+        '    // CSV is written as UTF-8 with a byte order mark (Excel\'s CSV UTF-8).\n'
+        '    assert_eq!(\n        std::fs::read_to_string(&path).unwrap(),\n        "\\u{FEFF}1;511;184;P3_L1_led;2162PE;16;;1244121406FB',
+    ),
+    ('.starts_with("1;511;184;"));', '.starts_with("\\u{FEFF}1;511;184;"));'),
+    ('bytes.starts_with(b"1;511;184;")', 'bytes.starts_with(b"\\xEF\\xBB\\xBF1;511;184;")'),
+    (
+        "    let default = String::from_utf8(default).unwrap();\n    assert!(default.starts_with(",
+        "    // Dexterity Sheets writes Excel's \"CSV UTF-8\" (a byte order mark first).\n"
+        "    let default = String::from_utf8(default).unwrap();\n    let default = default.trim_start_matches('\\u{feff}');\n    assert!(default.starts_with(",
+    ),
+    (
+        '        std::fs::read_to_string(&raw).unwrap(),\n        "1234.5,0.123456789,',
+        '        std::fs::read_to_string(&raw).unwrap().trim_start_matches(\'\\u{feff}\'),\n        "1234.5,0.123456789,',
+    ),
+    ('.unwrap(), csv.replace(\'\\n\', "\\r\\n").as_bytes());', '.unwrap(), format!("\\u{FEFF}{}", csv.replace(\'\\n\', "\\r\\n")).as_bytes());'),
+    ('.unwrap(), ",x,\\r\\n,,\\r\\n,,y\\r\\n");', '.unwrap(), "\\u{FEFF},x,\\r\\n,,\\r\\n,,y\\r\\n");'),
 ]:
     if new not in s and old in s:
         s = s.replace(old, new, 1)
