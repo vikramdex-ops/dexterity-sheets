@@ -57,6 +57,20 @@ def main() -> int:
             put(root, s.RETIRED, "# test\ncrates/core/src/parse.rs: dex_regional_dates(&mut s);\n")
             if s.overlay_losses(base, ours):
                 failures.append("a retired line is still reported")
+            # A candidate that failed waits for a fix; one that only found main moved does not.
+            sh("git", "add", "-A", cwd=root)
+            sh("git", "commit", "-qm", "candidate", cwd=root)
+            candidate = sh("git", "rev-parse", "HEAD", cwd=root)
+            if not s.candidate_failed(ours, candidate, ours):
+                failures.append("a candidate built on today's main is not seen as failed")
+            sh("git", "checkout", "-q", "-b", "moved", ours, cwd=root)
+            put(root, "notes.txt", "main moved\n")
+            sh("git", "add", "-A", cwd=root)
+            sh("git", "commit", "-qm", "main moved", cwd=root)
+            if s.candidate_failed(ours, candidate, "moved"):
+                failures.append("a candidate that only found main moved would wait for ever")
+            if s.candidate_failed(ours, "", ours):
+                failures.append("a branch never tried as a candidate is seen as failed")
         finally:
             os.chdir(old)
     for f in failures:

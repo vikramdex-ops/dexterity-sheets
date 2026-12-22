@@ -3,6 +3,7 @@
     python packaging/dexterity/sync_upstream.py              # merge upstream main into this checkout
     python packaging/dexterity/sync_upstream.py --continue   # finish after conflicts were fixed by hand
     python packaging/dexterity/sync_upstream.py --auto --park   # what the upstream-sync workflow runs
+    python packaging/dexterity/sync_upstream.py --auto --park --retry   # test a failed candidate once more
 
 Run from the repository root on a clean checkout of `main`. Writes `sync-result.json` and GitHub
 step outputs:
@@ -817,8 +818,18 @@ def resume(park):
     return finish(state, False)
 
 
-def auto(park):
-    """What the workflow runs: finish a parked merge someone has worked on, else merge afresh."""
+def candidate_failed(pending, candidate, main):
+    """Whether `pending` is a candidate that already failed its checks and nobody has fixed.
+    A candidate built on main as it is now, and not promoted, failed. One built on an older main
+    may have passed and only found main moved at promote (a release by hand, 5 Dec 2026; the
+    daily Excel watch commit, 19 Dec 2026): that one is resumed, which brings main in."""
+    return bool(candidate) and is_ancestor(pending, candidate) and is_ancestor(main, candidate)
+
+
+def auto(park, retry=False):
+    """What the workflow runs: finish a parked merge someone has worked on, else merge afresh.
+    With `retry`, a candidate that failed its checks is built and tested once more as it is (a
+    failure that was GitHub's or a flaky test's needs no fix pushed)."""
     listed = git("ls-remote", "--heads", "origin", PENDING, check=False)
     if listed:
         git("fetch", "--no-tags", "origin", f"+refs/heads/{PENDING}:refs/remotes/origin/{PENDING}", "+refs/heads/main:refs/remotes/origin/main")
@@ -836,7 +847,7 @@ def auto(park):
                     return output(status="waiting", upstream=head, main=git("rev-parse", "HEAD"), unresolved=unresolved, reason=f"the merge parked on {PENDING} is still waiting for its conflicts to be settled")
                 return fresh(park)
             candidate = git("rev-parse", "--verify", "--quiet", f"refs/remotes/origin/{CANDIDATE}", check=False)
-            if candidate and is_ancestor(pending, candidate):
+            if candidate_failed(pending, candidate, "refs/remotes/origin/main") and not retry:
                 return output(status="waiting", upstream=recorded_upstream(pending) or "", main=git("rev-parse", "HEAD"), unresolved=[], reason=f"{PENDING} was already tried as a candidate and failed its checks; push a fix to it")
             git("checkout", "-q", "--detach", pending)
             return resume(park)
@@ -848,11 +859,12 @@ def main() -> int:
     ap.add_argument("--continue", dest="resume", action="store_true", help="finish a merge whose conflicts were settled by hand")
     ap.add_argument("--auto", action="store_true", help=f"finish a merge waiting on {PENDING} when someone has worked on it, else merge afresh")
     ap.add_argument("--park", action="store_true", help=f"on conflicts, commit the half-merged tree (markers included) for {PENDING}")
+    ap.add_argument("--retry", action="store_true", help=f"with --auto: test a candidate on {PENDING} again although it already failed its checks")
     args = ap.parse_args()
     if args.resume:
         return resume(args.park)
     if args.auto:
-        return auto(args.park)
+        return auto(args.park, args.retry)
     return fresh(args.park)
 
 
