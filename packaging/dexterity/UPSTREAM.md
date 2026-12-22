@@ -12,7 +12,8 @@ layer never has to be re-written.
 | `apps/gridcraft-server` (DexSheetsServer), `apps/gridcraft-server-manager` | `backstage.rs`: File › Shared page |
 | `crates/ui-egui/src/collab_ui.rs`, `dex_ui.rs`, `dex_ui/` (all Dexterity UI) | `panes.rs`, `grid.rs`, `tabs.rs`, `ribbon.rs`: one call each |
 | `crates/engine/src/cmd/dex.rs`, `cmd/dex/` (Dexterity commands) | `crates/engine/src/lib.rs`: `Session::document_mut`, the command hook |
-| `crates/numfmt/src/dex.rs` (regional settings in number display) | `crates/numfmt/src/render.rs`, `lib.rs`, `parse.rs`: one call where a separator is printed |
+| `crates/core/src/locale.rs`, `locale/dex_parse.rs` (the computer's regional settings as GridCraft's `Region`; typed dates, Indian groups, the locale's codes) | `crates/core/src/parse.rs`: one call each on GridCraft's reader; `crates/engine/src/lib.rs`: `Session::region` falls back to the computer's settings; `apps/gridcraft/src/main.rs`: `regional::apply` after the preferences and `--region` |
+| `crates/numfmt/src/dex.rs` (regional settings in number display) | `crates/numfmt/src/render.rs`: the date separator; `lib.rs`: the region `format_value` and `TEXT()` use, `m/d/yyyy` kept as written |
 | `crates/xlsx/src/array_formula/dex.rs` (formulas Excel would show with `@`) | `crates/xlsx/src/array_formula.rs`: one `if` in `export` |
 | `crates/xlsx/src/csv/dex.rs` (dates in text files, byte order mark on saved CSV/TSV) | `crates/xlsx/src/csv.rs`: one call each (since GridCraft 0.20) |
 | | `crates/mcp/src/agents.rs`: Dexterity Sheets' settings folder names (the window and `gridcraft-cli mcp` share it, since GridCraft 0.21) |
@@ -185,7 +186,6 @@ with GridCraft 0.18.0 merged, the files with Dexterity changes and no marker wer
 
 | Where | Lines added here | What |
 |---|---|---|
-| `crates/core/src/parse.rs` (and `pub mod locale;` in `core/src/lib.rs`) | 311 | Typed dates and numbers are read with the regional settings: day/month order, date separator, digit grouping, currency (`core/src/locale.rs` itself is ours) |
 | `crates/numfmt/src/lib.rs` (`select`, `Selected`) and `parse.rs` (`Cond::negative_only`) | about 80 | Which section a conditional number format picks, and when it shows the minus sign, as Excel does |
 | `crates/xlsx/src/fmla.rs` (`TableNames`) | 133 | Bare table names are written as `Table[]` (the two calls into it have markers) |
 | `crates/xlsx/src/tables.rs` | 22 | Built-in format ids ask the locale first; id 47 is `mm:ss.0`; only locale-independent ids are written as ids |

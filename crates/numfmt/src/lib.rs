@@ -1,18 +1,10 @@
 //! GridCraft number formats: Excel format codes (`#,##0.00;[Red](#,##0.00)`, dates, fractions,
-<<<<<<< Dexterity Sheets
-//! scientific…), the General display format and the `TEXT()` worksheet function. Cell display
-//! follows the current [`locale`](gridcraft_core::locale) where Excel does: the date separator
-//! (`/` in a date code), the decimal point, digit grouping and the locale built-in formats.
-||||||| before
-//! scientific…), the General display format and the `TEXT()` worksheet function. en-US only.
-=======
 //! scientific…), the General display format and the `TEXT()` worksheet function.
 //!
 //! Format codes are always the canonical en-US spelling. A [`Region`] changes only how a value
 //! is *shown*: the decimal and group separators (with Indian grouping), month and day names, AM/PM
 //! words, the system short date (built-in formats 14 and 22) and the system long date and time
 //! (`[$-F800]`, `[$-F400]`). [`format_value`] is the en-US display.
->>>>>>> official GridCraft
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 #![forbid(unsafe_code)]
 
@@ -30,13 +22,7 @@ use gridcraft_core::{CellError, DateSystem, Region, Value};
 
 pub use decimal::format_general_fit;
 
-<<<<<<< Dexterity Sheets
-use parse::{CondOp, DatePart, SecKind, Section, Tok};
-||||||| before
-use parse::{DatePart, SecKind, Section, Tok};
-=======
-use parse::{DatePart, SecKind, Section, System, Tok};
->>>>>>> official GridCraft
+use parse::{CondOp, DatePart, SecKind, Section, System, Tok};
 use render::Out;
 
 /// Width (in characters) of General output in a cell.
@@ -66,6 +52,9 @@ fn region_code(code: &'static str) -> NumberFormat {
 /// system short date, as Excel does. `None` when `code` isn't one of them or is already what the
 /// region shows.
 fn system_short_code(code: &str, region: &Region) -> Option<&'static str> {
+    if crate::dex::codes_are_literal(region) {
+        return None;
+    }
     let target = match code {
         "m/d/yyyy" => region.short_date,
         "m/d/yyyy h:mm" => region.datetime,
@@ -257,19 +246,13 @@ impl NumberFormat {
     /// region picks what it shows. `None` for any other format and for elapsed-time codes like `[h]:mm`,
     /// whose value is a duration, not a moment.
     pub fn date_shape(&self, value: f64) -> Option<(bool, bool)> {
-<<<<<<< Dexterity Sheets
         let Selected::Section(s, _) = self.select(value) else { return None };
         if s.kind != SecKind::Date {
             return None;
         }
-||||||| before
-        let s = self.select(value).map(|(s, _)| s).filter(|s| s.kind == SecKind::Date)?;
-=======
-        let s = self.select(value).map(|(s, _)| s).filter(|s| s.kind == SecKind::Date)?;
         if let Some(system) = s.system {
             return Some((system == System::LongDate, system == System::LongTime));
         }
->>>>>>> official GridCraft
         let parts = || s.toks.iter().filter_map(|t| if let Tok::Date(d) = t { Some(*d) } else { None });
         if parts().any(|d| matches!(d, DatePart::ElapsedH(_) | DatePart::ElapsedM(_) | DatePart::ElapsedS(_))) {
             return None;
@@ -391,21 +374,6 @@ impl NumberFormat {
     /// Formats a number. The flag is true when the value cannot be shown (date out of range, or
     /// no section for it).
     /// With `full`, General is not narrowed to the cell width but written by [`general_full`].
-<<<<<<< Dexterity Sheets
-    fn format_number(&self, n: f64, sys: DateSystem, full: bool) -> (Formatted, bool) {
-        let general_text = |n: f64, width: usize| if full { Some(general_full(n)) } else { format_general_fit(n, width) };
-        let general = |n: f64| Formatted {
-            text: general_text(n, GENERAL_WIDTH).map_or_else(|| OVERFLOW.into(), dex::general),
-            color: None,
-            fill: None,
-            numeric: true,
-        };
-||||||| before
-    fn format_number(&self, n: f64, sys: DateSystem, full: bool) -> (Formatted, bool) {
-        let general_text = |n: f64, width: usize| if full { Some(general_full(n)) } else { format_general_fit(n, width) };
-        let general =
-            |n: f64| Formatted { text: general_text(n, GENERAL_WIDTH).unwrap_or_else(|| OVERFLOW.into()), color: None, fill: None, numeric: true };
-=======
     fn format_number(&self, n: f64, sys: DateSystem, region: &Region, full: bool) -> (Formatted, bool) {
         // Substituted once: the region's own code is shown as it is, even when it is itself `m/d/yyyy`
         // (a region may be built by hand, so its codes can point at each other).
@@ -420,7 +388,6 @@ impl NumberFormat {
         let general_text = |n: f64, width: usize| if full { Some(general_full(n)) } else { general_fit_in(n, width, region) };
         let general =
             |n: f64| Formatted { text: general_text(n, GENERAL_WIDTH).unwrap_or_else(|| OVERFLOW.into()), color: None, fill: None, numeric: true };
->>>>>>> official GridCraft
         if self.is_general() {
             return (general(n), false);
         }
@@ -434,7 +401,7 @@ impl NumberFormat {
             SecKind::Text => Some(render::render_text(sec, &general_text(n, GENERAL_WIDTH).unwrap_or_default())),
             SecKind::General => {
                 let width = if minus { GENERAL_WIDTH - 1 } else { GENERAL_WIDTH };
-                let text = dex::general(general_text(n.abs(), width).unwrap_or_else(|| "#".repeat(width.clamp(1, 11))));
+                let text = general_text(n.abs(), width).unwrap_or_else(|| "#".repeat(width.clamp(1, 11)));
                 Some(render::render_general(sec, &text))
             }
             SecKind::Date => {
@@ -539,7 +506,7 @@ impl NumberFormat {
 
 /// Formats a cell value for display the en-US way.
 pub fn format_value(v: &Value, fmt: &NumberFormat, sys: DateSystem) -> Formatted {
-    format_value_in(v, fmt, sys, &EN_US)
+    format_value_in(v, fmt, sys, dex::region_for(&EN_US))
 }
 
 /// Formats a cell value for display in `region`: its separators, month and day names and AM/PM,
@@ -553,7 +520,7 @@ pub fn format_value_in(v: &Value, fmt: &NumberFormat, sys: DateSystem, region: &
 /// not narrowed to the cell width but written by `general_full`: `124412140710`, not
 /// `1.24412E+11`. Excel writes the cell display here; GridCraft keeps the digits.
 pub fn format_value_full(v: &Value, fmt: &NumberFormat, sys: DateSystem) -> Formatted {
-    format_value_with(v, fmt, sys, &EN_US, true)
+    format_value_with(v, fmt, sys, dex::region_for(&EN_US), true)
 }
 
 /// General for Save As CSV/Text: the text `&` gives (15 significant digits), but never with an
@@ -734,13 +701,7 @@ pub fn text_function(v: &Value, code: &str, sys: DateSystem) -> Result<String, C
     if !n.is_finite() {
         return Err(CellError::Num);
     }
-<<<<<<< Dexterity Sheets
-    let (f, overflow) = dex::as_typed(|| fmt.format_number(n, sys, false));
-||||||| before
-    let (f, overflow) = fmt.format_number(n, sys, false);
-=======
-    let (f, overflow) = fmt.format_number(n, sys, &EN_US, false);
->>>>>>> official GridCraft
+    let (f, overflow) = dex::as_typed(|| fmt.format_number(n, sys, dex::region_for(&EN_US), false));
     if overflow { Err(CellError::Value) } else { Ok(f.text) }
 }
 

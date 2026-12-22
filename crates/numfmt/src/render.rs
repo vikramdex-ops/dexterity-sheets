@@ -167,20 +167,10 @@ pub(crate) fn render_date(sec: &Section, calendar: Calendar, v: f64, sys: DateSy
                     DatePart::Minute(n) => push_padded(text, minute, n),
                     DatePart::Second(n) => push_padded(text, second, n),
                     DatePart::SubSec(n) => {
-<<<<<<< Dexterity Sheets
-                        // `.` and the first `n` (at most 3) of the three millisecond digits, then
-                        // zeros for the digits beyond milliseconds.
-                        text.push(crate::dex::ctx().decimal);
-||||||| before
-                        // `.` and the first `n` (at most 3) of the three millisecond digits, then
-                        // zeros for the digits beyond milliseconds.
-                        text.push('.');
-=======
                         // The region's decimal separator (a quoted or escaped `.` is a Lit) and the
                         // first `n` (at most 3) of the three millisecond digits, then zeros for the
                         // digits beyond milliseconds.
                         text.push(region.decimal);
->>>>>>> official GridCraft
                         for (k, div) in [100, 10, 1].into_iter().enumerate() {
                             if k < n as usize {
                                 text.push(char::from(b'0' + (milli / div % 10) as u8));
@@ -198,7 +188,7 @@ pub(crate) fn render_date(sec: &Section, calendar: Calendar, v: f64, sys: DateSy
                 }
             }
             // Dexterity Sheets: the date separator (`\/` and `"/"` are literal and stay `/`).
-            Tok::Slash => out.text.push(crate::dex::ctx().date_sep),
+            Tok::Slash => out.text.push(crate::dex::date_sep(region)),
             Tok::Fill(c) => out.fill(*c),
             other => out.push_tok(other),
         }
@@ -298,14 +288,7 @@ fn fill_int(toks: &[Tok], idxs: &[usize], digits: &str, thousands: bool, force_z
     let mut rem = ds.len();
     let mut pos = 0usize;
     let count = idxs.len();
-<<<<<<< Dexterity Sheets
-    let dex = crate::dex::ctx();
-    let sep = |p: usize| thousands && dex.grouping.separator_at(p);
-||||||| before
-    let sep = |p: usize| thousands && p > 0 && p.is_multiple_of(3);
-=======
     let sep = |p: usize| thousands && group_before(p, region.grouping);
->>>>>>> official GridCraft
     for (k, &ti) in idxs.iter().rev().enumerate() {
         let leftmost = k + 1 == count;
         let ph = match toks.get(ti) {
@@ -319,26 +302,14 @@ fn fill_int(toks: &[Tok], idxs: &[usize], digits: &str, thousands: bool, force_z
                 '0' => {
                     parts.buf.push('0');
                     if sep(pos) {
-<<<<<<< Dexterity Sheets
-                        parts.buf.push(dex.thousands);
-||||||| before
-                        parts.buf.push(',');
-=======
                         parts.buf.push(region.group);
->>>>>>> official GridCraft
                     }
                     pos += 1;
                 }
                 _ if force_zero && k == 0 => {
                     parts.buf.push('0');
                     if sep(pos) {
-<<<<<<< Dexterity Sheets
-                        parts.buf.push(dex.thousands);
-||||||| before
-                        parts.buf.push(',');
-=======
                         parts.buf.push(region.group);
->>>>>>> official GridCraft
                     }
                     pos += 1;
                 }
@@ -358,13 +329,7 @@ fn fill_int(toks: &[Tok], idxs: &[usize], digits: &str, thousands: bool, force_z
                 let d = ds.get(rem.saturating_sub(1 + s)).copied().unwrap_or(b'0');
                 parts.buf.push(char::from(d));
                 if sep(pos + s) {
-<<<<<<< Dexterity Sheets
-                    parts.buf.push(dex.thousands);
-||||||| before
-                    parts.buf.push(',');
-=======
                     parts.buf.push(region.group);
->>>>>>> official GridCraft
                 }
             }
             rem -= take;
@@ -383,16 +348,8 @@ fn with_commas(digits: &str, thousands: bool, region: &Region) -> String {
     let n = digits.chars().count();
     let mut s = String::with_capacity(n + n / 3);
     for (i, c) in digits.chars().enumerate() {
-<<<<<<< Dexterity Sheets
-        if i > 0 && crate::dex::ctx().grouping.separator_at(n - i) {
-            s.push(crate::dex::ctx().thousands);
-||||||| before
-        if i > 0 && (n - i).is_multiple_of(3) {
-            s.push(',');
-=======
         if i > 0 && group_before(n - i, region.grouping) {
             s.push(region.group);
->>>>>>> official GridCraft
         }
         s.push(c);
     }
@@ -591,13 +548,7 @@ pub(crate) fn render_number(sec: &Section, v: f64, region: &Region) -> Out {
         }
         fill_frac(toks, &frac_idx, &frac_s, &mut parts);
         if let Some(p) = point {
-<<<<<<< Dexterity Sheets
-            parts.set_piece(p, crate::dex::ctx().decimal.encode_utf8(&mut [0; 4]));
-||||||| before
-            parts.set_piece(p, ".");
-=======
             parts.set_piece(p, region.decimal.encode_utf8(&mut [0; 4]));
->>>>>>> official GridCraft
         }
     }
     let mut out = Out::default();

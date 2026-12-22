@@ -59,3 +59,134 @@ apps/gridcraft-cli/src/main.rs: _ => Ok(()),
 # GridCraft main after 0.20.0 (ecf2ba8094) imports `Sheet` in fmla.rs too; the Dexterity import is now
 # `use gridcraft_model::{Formula, Sheet, Workbook};`.
 crates/xlsx/src/fmla.rs: use gridcraft_model::{Formula, Workbook};
+
+# ---- GridCraft 7dc18bcf (December 2026): one regional-formats system, GridCraft's Region ----
+
+# GridCraft's regions (Dec 2026, crates/core/src/region.rs) made the typed-text reader region-aware:
+# parse_plain reads the region's decimal point and group separator (`r.decimal`, `r.is_group`), its
+# currency (`r.currency`, `r.currency_format`) and groups of three (`groups_ok`, Grouping::Thousands),
+# which these Dexterity lines did with the locale. The computer's settings now reach it as a Region
+# (core/src/locale.rs `region_of`, `dex_parse::region_for`; check_overlay.py markers on parse.rs).
+crates/core/src/parse.rs: '.' | ',' => '\u{FFFD}',
+crates/core/src/parse.rs: ("$", false) => "\"$\"#,##0",
+crates/core/src/parse.rs: ("$", true) => "\"$\"#,##0.00",
+crates/core/src/parse.rs: .chars()
+crates/core/src/parse.rs: .collect();
+crates/core/src/parse.rs: .map(|c| match c {
+crates/core/src/parse.rs: Grouping::Thousands => first.len() <= 3 && rest.iter().all(|g| g.len() == 3),
+crates/core/src/parse.rs: Some(match (loc.currency.as_str(), digits.contains('.')) {
+crates/core/src/parse.rs: _ => c,
+crates/core/src/parse.rs: _ if c == loc.decimal => '.',
+crates/core/src/parse.rs: _ if c == loc.thousands => ',',
+crates/core/src/parse.rs: if !groups_ok(&groups, loc.grouping) {
+crates/core/src/parse.rs: if let Some(r) = s.strip_prefix(loc.currency.as_str()) {
+crates/core/src/parse.rs: let mapped: String;
+crates/core/src/parse.rs: let t = if loc.decimal != '.' || loc.thousands != ',' {
+crates/core/src/parse.rs: mapped = t
+crates/core/src/parse.rs: mapped.as_str()
+crates/core/src/parse.rs: t
+crates/core/src/parse.rs: use crate::locale::{DateOrder, Grouping, Locale, locale};
+
+# The same change: Dexterity's typed-date rules, Indian digit groups, currency symbol and the locale's
+# built-in codes for typed values moved out of parse.rs into crates/core/src/locale/dex_parse.rs
+# (`date`, `groups_ok`, `currency_symbol`, `format`), called by one-line hooks on GridCraft's reader
+# (reapply_overlay.py rules, check_overlay.py markers). Same behaviour in the computer's region; the
+# Dexterity regional tests in parse.rs, numfmt, engine and xlsx are unchanged.
+crates/core/src/parse.rs: && !b.is_empty()
+crates/core/src/parse.rs: && b.bytes().all(|c| c.is_ascii_digit())
+crates/core/src/parse.rs: && let (Some(m), Some(d), Some(y)) = (month_from_name(w0), num2(w1), year_part(w2))
+crates/core/src/parse.rs: && let (Some(y), Some(m), Some(d)) = (digits_part(a, 4), num2(b), num2(c))
+crates/core/src/parse.rs: && let Some(s) = num2(b).and_then(|d| valid_ymd(sys, current_year(), m as i64, d))
+crates/core/src/parse.rs: (_, false) => builtin(loc, 6),
+crates/core/src/parse.rs: (_, true) => builtin(loc, 8),
+crates/core/src/parse.rs: (false, false) => builtin(loc, 20),
+crates/core/src/parse.rs: (false, true) => builtin(loc, 18),
+crates/core/src/parse.rs: (true, false) => builtin(loc, 21),
+crates/core/src/parse.rs: (true, true) => builtin(loc, 19),
+crates/core/src/parse.rs: 1 | 2 => Some(if y < 30 { 2000 + y } else { 1900 + y }),
+crates/core/src/parse.rs: 15 => "d-mmm-yy",
+crates/core/src/parse.rs: 16 => "d-mmm",
+crates/core/src/parse.rs: 17 => "mmm-yy",
+crates/core/src/parse.rs: 18 => "h:mm AM/PM",
+crates/core/src/parse.rs: 19 => "h:mm:ss AM/PM",
+crates/core/src/parse.rs: 20 => "h:mm",
+crates/core/src/parse.rs: 21 => "h:mm:ss",
+crates/core/src/parse.rs: 22 => "m/d/yyyy h:mm",
+crates/core/src/parse.rs: 4 => Some(y),
+crates/core/src/parse.rs: DateOrder::Dmy => (a, b, c),
+crates/core/src/parse.rs: DateOrder::Mdy => (b, a, c),
+crates/core/src/parse.rs: DateOrder::Ymd => (c, b, a),
+crates/core/src/parse.rs: _ => "m/d/yyyy",
+crates/core/src/parse.rs: fn builtin(loc: &'static Locale, id: u32) -> &'static str {
+crates/core/src/parse.rs: fn currency_symbol() -> &'static str {
+crates/core/src/parse.rs: fn digits_part(s: &str, max: usize) -> Option<i64> {
+crates/core/src/parse.rs: fn year_part(s: &str) -> Option<i64> {
+crates/core/src/parse.rs: if first.is_empty() {
+crates/core/src/parse.rs: if let (Some(d), Some(m)) = (num2(a), month_from_name(b)) {
+crates/core/src/parse.rs: if let (Some(d), Some(m), Some(y)) = (num2(a), month_from_name(b), year_part(c)) {
+crates/core/src/parse.rs: if let (Some(d), Some(m), Some(y)) = (num2(w0), month_from_name(w1), year_part(w2)) {
+crates/core/src/parse.rs: if let (Some(m), Some(d), Some(y)) = (num2(m), num2(d), year_part(y)) {
+crates/core/src/parse.rs: if let Some(m) = month_from_name(a) {
+crates/core/src/parse.rs: if let Some(s) = valid_ymd(sys, current_year(), m, d) {
+crates/core/src/parse.rs: if let Some(x) = num2(a)
+crates/core/src/parse.rs: if let Some(y) = num2(b) {
+crates/core/src/parse.rs: if let [a, b, c] = parts.as_slice() {
+crates/core/src/parse.rs: if let [a, b] = parts.as_slice() {
+crates/core/src/parse.rs: if loc.date_order != DateOrder::Dmy
+crates/core/src/parse.rs: if loc.date_order == DateOrder::Mdy
+crates/core/src/parse.rs: if s.is_empty() || s.len() > max || !s.bytes().all(|b| b.is_ascii_digit()) {
+crates/core/src/parse.rs: if symbol.is_empty() { "$" } else { symbol }
+crates/core/src/parse.rs: last.len() >= 3 && middle.iter().all(|g| g.len() >= 2)
+crates/core/src/parse.rs: let (a, b) = (a.trim(), b.trim());
+crates/core/src/parse.rs: let (a, b, c) = (a.trim(), b.trim(), c.trim());
+crates/core/src/parse.rs: let (d, m, y) = match loc.date_order {
+crates/core/src/parse.rs: let (m, d) = if loc.date_order == DateOrder::Dmy { (y, x) } else { (x, y) };
+crates/core/src/parse.rs: let Some((first, rest)) = groups.split_first() else { return false };
+crates/core/src/parse.rs: let Some((last, middle)) = rest.split_last() else { return true };
+crates/core/src/parse.rs: let en_us = match id {
+crates/core/src/parse.rs: let fmt = if loc.iso_keeps_format { "yyyy-mm-dd" } else { builtin(loc, 14) };
+crates/core/src/parse.rs: let is_sep = |c: char| c == '/' || c == '-' || c == loc.date_sep;
+crates/core/src/parse.rs: let loc = locale();
+crates/core/src/parse.rs: let num2 = |s: &str| digits_part(s, 2);
+crates/core/src/parse.rs: let parts: Vec<&str> = t.split(is_sep).collect();
+crates/core/src/parse.rs: let symbol = locale().currency.as_str();
+crates/core/src/parse.rs: let y = digits_part(s, 4)?;
+crates/core/src/parse.rs: loc.builtin(id).unwrap_or(en_us)
+crates/core/src/parse.rs: match s.trim().len() {
+crates/core/src/parse.rs: return Some((d + tf, Some(builtin(loc, 22))));
+crates/core/src/parse.rs: return Some((s, builtin(loc, 16)));
+crates/core/src/parse.rs: return valid_ymd(sys, current_year(), m as i64, d).map(|s| (s, builtin(loc, 16)));
+crates/core/src/parse.rs: return valid_ymd(sys, y, m as i64, d).map(|s| (s, builtin(loc, 15)));
+crates/core/src/parse.rs: return valid_ymd(sys, y, m, d).map(|s| (s, builtin(loc, 14)));
+crates/core/src/parse.rs: return year_part(b).and_then(|y| valid_ymd(sys, y, m as i64, 1)).map(|s| (s, builtin(loc, 17)));
+crates/core/src/parse.rs: return year_part(b).and_then(|y| valid_ymd(sys, y, x, 1)).map(|s| (s, builtin(loc, 17)));
+
+# GridCraft's regions: General and the `TEXT()` call now take a Region (`general_fit_in`,
+# `format_number(.., region, ..)`); the decimal point comes from the region, so `dex::general` is gone.
+# `TEXT()` still runs inside `dex::as_typed`, with `dex::region_for(&EN_US)` (check_overlay.py markers).
+crates/numfmt/src/lib.rs: color: None,
+crates/numfmt/src/lib.rs: fill: None,
+crates/numfmt/src/lib.rs: let (f, overflow) = dex::as_typed(|| fmt.format_number(n, sys, false));
+crates/numfmt/src/lib.rs: let general = |n: f64| Formatted {
+crates/numfmt/src/lib.rs: let text = dex::general(general_text(n.abs(), width).unwrap_or_else(|| "#".repeat(width.clamp(1, 11))));
+crates/numfmt/src/lib.rs: numeric: true,
+crates/numfmt/src/lib.rs: text: general_text(n, GENERAL_WIDTH).map_or_else(|| OVERFLOW.into(), dex::general),
+
+# GridCraft's regions: the renderer prints the region's decimal point, group separator and grouping
+# (`region.decimal`, `region.group`, `group_before(.., region.grouping)`), which these `dex::ctx()`
+# lines did. The date separator stays Dexterity's: `Tok::Slash => .. crate::dex::date_sep(region)`.
+crates/numfmt/src/render.rs: Tok::Slash => out.text.push(crate::dex::ctx().date_sep),
+crates/numfmt/src/render.rs: if i > 0 && crate::dex::ctx().grouping.separator_at(n - i) {
+crates/numfmt/src/render.rs: let dex = crate::dex::ctx();
+crates/numfmt/src/render.rs: let sep = |p: usize| thousands && dex.grouping.separator_at(p);
+crates/numfmt/src/render.rs: parts.buf.push(dex.thousands);
+crates/numfmt/src/render.rs: parts.set_piece(p, crate::dex::ctx().decimal.encode_utf8(&mut [0; 4]));
+crates/numfmt/src/render.rs: s.push(crate::dex::ctx().thousands);
+crates/numfmt/src/render.rs: text.push(crate::dex::ctx().decimal);
+
+# The numfmt test helper for `TEXT()` now passes the region, as GridCraft's own helper does.
+crates/numfmt/src/tests.rs: let (f, overflow) = crate::dex::as_typed(|| fmt.format_number(n, sys, false));
+
+# Not lost: the import is now `use parse::{CondOp, DatePart, SecKind, Section, System, Tok};` (GridCraft
+# added `System`; Dexterity's `CondOp` kept).
+crates/numfmt/src/lib.rs: use parse::{CondOp, DatePart, SecKind, Section, Tok};

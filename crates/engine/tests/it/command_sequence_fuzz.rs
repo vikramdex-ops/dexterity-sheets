@@ -110,9 +110,6 @@ const EXCLUDED: &[(&str, &str)] = &[
     ("formulas.calculationOptions", "manual and iterative calculation differ from a full recalc by design"),
     ("app.region", "runtime formula interpretation changes values outside undo and is not saved in XLSX; covered by regional date tests"),
 ];
-/// Dexterity Sheets keeps its own commands out of the random pool so the sequences stay the same
-/// as upstream GridCraft's, whose CI vets them.
-const DEX: &str = "Dexterity Sheets command, tested in cmd/dex.rs; kept out so sequences match upstream";
 
 // ---------------------------------------------------------------- deterministic randomness
 

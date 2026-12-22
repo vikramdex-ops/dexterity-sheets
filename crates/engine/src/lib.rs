@@ -709,7 +709,8 @@ impl Session {
     /// Effective formula region: a launch override, the saved preference, then en-US.
     pub fn region(&self) -> &'static gridcraft_core::Region {
         self.region_override
-            .unwrap_or_else(|| gridcraft_core::region::find(&self.prefs.region).unwrap_or_else(gridcraft_core::region::default_region))
+            // Dexterity Sheets: the computer's regional settings in place of the en-US default (core/src/locale.rs).
+            .unwrap_or_else(|| gridcraft_core::locale::saved_or_system(&self.prefs.region))
     }
     /// Sets the region (a tag such as `pt-BR`) and recalculates every open document.
     /// This leaves source formulas, workbook dirty state and PivotTable reports unchanged;

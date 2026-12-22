@@ -889,13 +889,7 @@ fn text_uncached(v: &Value, code: &str, sys: DateSystem) -> Result<String, CellE
     if !n.is_finite() {
         return Err(CellError::Num);
     }
-<<<<<<< Dexterity Sheets
-    let (f, overflow) = crate::dex::as_typed(|| fmt.format_number(n, sys, false));
-||||||| before
-    let (f, overflow) = fmt.format_number(n, sys, false);
-=======
-    let (f, overflow) = fmt.format_number(n, sys, &EN_US, false);
->>>>>>> official GridCraft
+    let (f, overflow) = crate::dex::as_typed(|| fmt.format_number(n, sys, crate::dex::region_for(&EN_US), false));
     if overflow { Err(CellError::Value) } else { Ok(f.text) }
 }
 

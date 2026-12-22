@@ -226,6 +226,12 @@ insert(
     " = self.active().map(|d| (d.uid, d.wb.clone(), d.selection.clone()));\n",
     "        let dex_before = self.active().map(|d| (d.uid, d.revision));\n",
 )
+replace(
+    "crates/engine/src/lib.rs",
+    "            .unwrap_or_else(|| gridcraft_core::region::find(&self.prefs.region).unwrap_or_else(gridcraft_core::region::default_region))\n",
+    "            // Dexterity Sheets: the computer's regional settings in place of the en-US default (core/src/locale.rs).\n"
+    "            .unwrap_or_else(|| gridcraft_core::locale::saved_or_system(&self.prefs.region))\n",
+)
 insert(
     "crates/engine/src/lib.rs",
     "cmd::dex::after_command(",
@@ -391,11 +397,15 @@ insert(
 )
 MAIN = "apps/gridcraft/src/main.rs"
 insert(MAIN, "mod regional;", "mod print;\n", "mod regional;\n")
+# Since GridCraft's regions (Dec 2026) start-up reads the preferences, then `--region`; the
+# computer's settings come below both (regional.rs), before the sample or any file is read.
 insert(
     MAIN,
-    "regional::apply();",
-    "    let mut session = Session::new();\n",
-    "    // Regional settings (date order and separator, digit grouping) before any workbook is read.\n    regional::apply();\n",
+    "regional::apply(",
+    "    if let Some(s) = &sample\n",
+    "    // Regional settings (date order and separator, digit grouping) below `--region` and a saved\n"
+    "    // region choice, before any workbook is read.\n"
+    "    regional::apply(&app.session.prefs.region, parsed.region.is_some());\n",
     after=False,
 )
 replace(MAIN, '"../../../assets/app-icon/gridcraft-macos-512.png"', '"../../../assets/app-icon/dexterity-sheets-macos-512.png"', required=False)
@@ -424,7 +434,7 @@ for p in glob.glob(os.path.join(ROOT, UI, "ribbon", "*.rs")):
 insert(
     MAIN,
     "dex_ui::enable_desktop(",
-    "    let mut app = SheetApp::new(session, services());\n",
+    "    let mut app = SheetApp::new(Session::new(), services());\n",
     "    // Dexterity Sheets: crash recovery, links and notifications belong to the desktop app only.\n    gridcraft_ui_egui::dex_ui::enable_desktop();\n",
 )
 # The desktop's eframe::App wrapper held the SheetApp as `self.0` up to GridCraft 0.19 and as
@@ -674,53 +684,63 @@ insert(
     "    let golden = &dexterity::golden(name, golden);\n",
 )
 
+# ---- Typed text: the computer's regional settings (crates/core/src/locale/dex_parse.rs) ---------
+# Since GridCraft's regions (core/src/region.rs, Dec 2026) the reader is upstream's, region-aware.
+# The computer's settings become a Region (locale.rs); these hooks are what stays Dexterity's.
+PARSE = "crates/core/src/parse.rs"
+insert(
+    PARSE,
+    "use crate::locale::dex_parse::{self as dex, currency_symbol};",
+    "use crate::region::{DateOrder, EN_US, Grouping, Region};\n",
+    "// Dexterity Sheets: the computer's regional settings on top of the region (locale/dex_parse.rs).\n"
+    "#[cfg(test)]\nuse crate::locale::Locale;\n"
+    "use crate::locale::dex_parse::{self as dex, currency_symbol};\n",
+)
+replace(PARSE, "    parse_input_in(s, sys, &EN_US)\n", "    parse_input_in(s, sys, dex::region_for(&EN_US))\n")
+replace(PARSE, "    parse_numeric(s.trim(), sys, &EN_US).map(|(n, _)| n)\n", "    parse_numeric(s.trim(), sys, dex::region_for(&EN_US)).map(|(n, _)| n)\n")
+replace(PARSE, "Some(inner) => parse_plain(&inner, &EN_US).map(|(n, _)| -n),", "Some(inner) => parse_plain(&inner, dex::region_for(&EN_US)).map(|(n, _)| -n),")
+replace(PARSE, "None => parse_plain(t, &EN_US).map(|(n, _)| n),", "None => parse_plain(t, dex::region_for(&EN_US)).map(|(n, _)| n),")
+replace(PARSE, "inner.strip_prefix('$').map_or(", "inner.strip_prefix(currency_symbol()).map_or(")
+replace(
+    PARSE,
+    "    let (currency, rest) = match t.strip_prefix('$') {\n        Some(r) => (\"$\", r.trim_start()),\n",
+    "    let symbol = currency_symbol();\n    let (currency, rest) = match t.strip_prefix(symbol) {\n        Some(r) => (symbol, r.trim_start()),\n",
+)
+replace(
+    PARSE,
+    "        return Parsed { value: Value::number(n), format: f };\n",
+    "        return Parsed { value: Value::number(n), format: dex::format(f, region) };\n",
+)
+insert(
+    PARSE,
+    "dex::groups_ok(groups, grouping)",
+    "fn groups_ok(groups: &[&str], grouping: Grouping) -> bool {\n",
+    "    if let Some(ok) = dex::groups_ok(groups, grouping) {\n        return ok;\n    }\n",
+)
+insert(
+    PARSE,
+    "dex::date(t, sys, r, valid_ymd)",
+    "fn parse_date(t: &str, sys: DateSystem, r: &Region) -> Option<(f64, &'static str)> {\n",
+    "    if let Some(found) = dex::date(t, sys, r, valid_ymd) {\n        return found;\n    }\n",
+)
+
 # ---- Number formats: regional settings (crates/numfmt/src/dex.rs) ---------------------------------
 # Upstream's renderer stays as upstream writes it; these calls are the only Dexterity lines in it.
 NUMFMT = "crates/numfmt/src"
 insert(f"{NUMFMT}/lib.rs", "mod dex;", "mod decimal;\n", "mod dex;\n")
+# Since GridCraft's regions (Dec 2026) the decimal point, group separator and grouping are the
+# region's (render.rs prints them); Dexterity only picks the region where GridCraft uses en-US.
+replace(f"{NUMFMT}/lib.rs", "    format_value_in(v, fmt, sys, &EN_US)\n", "    format_value_in(v, fmt, sys, dex::region_for(&EN_US))\n")
+replace(f"{NUMFMT}/lib.rs", "    format_value_with(v, fmt, sys, &EN_US, true)\n", "    format_value_with(v, fmt, sys, dex::region_for(&EN_US), true)\n")
 replace(
     f"{NUMFMT}/lib.rs",
-    "            text: format_general_fit(n, GENERAL_WIDTH).unwrap_or_else(|| OVERFLOW.into()),\n",
-    "            text: format_general_fit(n, GENERAL_WIDTH).map_or_else(|| OVERFLOW.into(), dex::general),\n",
-    required=False,
-)
-# Since GridCraft 00e8f4fae0 General text is built once in `format_number` (`general_text`, `full`
-# for Save As CSV/Text) and handed to `render_general`: the locale's decimal point goes on there.
-replace(
-    f"{NUMFMT}/lib.rs",
-    "            |n: f64| Formatted { text: general_text(n, GENERAL_WIDTH).unwrap_or_else(|| OVERFLOW.into()), color: None, fill: None, numeric: true };\n",
-    "            |n: f64| Formatted { text: general_text(n, GENERAL_WIDTH).map_or_else(|| OVERFLOW.into(), dex::general), color: None, fill: None, numeric: true };\n",
-    required=False,
-)
-replace(
-    f"{NUMFMT}/lib.rs",
-    "            text: general_text(n, GENERAL_WIDTH).unwrap_or_else(|| OVERFLOW.into()),\n",
-    "            text: general_text(n, GENERAL_WIDTH).map_or_else(|| OVERFLOW.into(), dex::general),\n",
-    required=False,
-)
-replace(
-    f"{NUMFMT}/lib.rs",
-    '                let text = general_text(n.abs(), width).unwrap_or_else(|| "#".repeat(width.clamp(1, 11)));\n',
-    '                let text = dex::general(general_text(n.abs(), width).unwrap_or_else(|| "#".repeat(width.clamp(1, 11))));\n',
-    required=False,
-)
-replace(
-    f"{NUMFMT}/lib.rs",
-    "    let (f, overflow) = fmt.format_number(n, sys);\n",
-    "    let (f, overflow) = dex::as_typed(|| fmt.format_number(n, sys));\n",
-    required=False,
-)
-replace(
-    f"{NUMFMT}/lib.rs",
-    "    let (f, overflow) = fmt.format_number(n, sys, false);\n",
-    "    let (f, overflow) = dex::as_typed(|| fmt.format_number(n, sys, false));\n",
-    required=False,
+    "    let (f, overflow) = fmt.format_number(n, sys, &EN_US, false);\n",
+    "    let (f, overflow) = dex::as_typed(|| fmt.format_number(n, sys, dex::region_for(&EN_US), false));\n",
 )
 replace(
     f"{NUMFMT}/tests.rs",
-    "    let (f, overflow) = fmt.format_number(n, sys, false);\n",
-    "    let (f, overflow) = crate::dex::as_typed(|| fmt.format_number(n, sys, false));\n",
-    required=False,
+    "    let (f, overflow) = fmt.format_number(n, sys, &EN_US, false);\n",
+    "    let (f, overflow) = crate::dex::as_typed(|| fmt.format_number(n, sys, crate::dex::region_for(&EN_US), false));\n",
 )
 replace(
     f"{NUMFMT}/parse.rs",
@@ -729,35 +749,22 @@ replace(
     "            Tok::Date(_) | Tok::Fill(_) | Tok::Slash => out.push(t.clone()),\n",
     required=False,
 )
-RENDER = f"{NUMFMT}/render.rs"
-replace(
-    RENDER,
-    '            Tok::General => out.push(&format_general_fit(v, width).unwrap_or_else(|| "#".repeat(width.clamp(1, 11)))),\n',
-    '            Tok::General => out.push(&crate::dex::general(format_general_fit(v, width).unwrap_or_else(|| "#".repeat(width.clamp(1, 11))))),\n',
-    required=False,
+# GridCraft shows `m/d/yyyy` as the region's short date (its built-in 14); here built-in 14 already
+# carries the locale's code, so in the computer's region `m/d/yyyy` is a custom code shown as written.
+insert(
+    f"{NUMFMT}/lib.rs",
+    "crate::dex::codes_are_literal(region)",
+    "fn system_short_code(code: &str, region: &Region) -> Option<&'static str> {\n",
+    "    if crate::dex::codes_are_literal(region) {\n        return None;\n    }\n",
 )
-replace(RENDER, "                        text.push('.');\n", "                        text.push(crate::dex::ctx().decimal);\n", required=False)
+RENDER = f"{NUMFMT}/render.rs"
 insert(
     RENDER,
-    "Tok::Slash => out.text.push(crate::dex::ctx().date_sep)",
+    "Tok::Slash => out.text.push(crate::dex::date_sep(region))",
     "                    DatePart::AP(a, p) => text.push(if hour >= 12 { p } else { a }),\n                }\n            }\n",
     "            // Dexterity Sheets: the date separator (`\\/` and `\"/\"` are literal and stay `/`).\n"
-    "            Tok::Slash => out.text.push(crate::dex::ctx().date_sep),\n",
+    "            Tok::Slash => out.text.push(crate::dex::date_sep(region)),\n",
 )
-replace(
-    RENDER,
-    "    let sep = |p: usize| thousands && p > 0 && p.is_multiple_of(3);\n",
-    "    let dex = crate::dex::ctx();\n    let sep = |p: usize| thousands && dex.grouping.separator_at(p);\n",
-    required=False,
-)
-replace(RENDER, "parts.buf.push(',');", "parts.buf.push(dex.thousands);", required=False)
-replace(
-    RENDER,
-    "        if i > 0 && (n - i).is_multiple_of(3) {\n            s.push(',');\n",
-    "        if i > 0 && crate::dex::ctx().grouping.separator_at(n - i) {\n            s.push(crate::dex::ctx().thousands);\n",
-    required=False,
-)
-replace(RENDER, '            parts.set_piece(p, ".");\n', "            parts.set_piece(p, crate::dex::ctx().decimal.encode_utf8(&mut [0; 4]));\n", required=False)
 
 # ---- Windows packaging: upstream's install-policy check is for GridCraft's identity -----------
 s = read("packaging/windows/package.ps1")

@@ -1,37 +1,30 @@
-//! Regional settings: how typed dates and numbers are read, and how the locale-dependent parts of
-//! number formats display.
+//! Regional settings from the computer: the Windows layer on top of official GridCraft's
+//! [`Region`](crate::region::Region).
 //!
-//! Excel reads `3/4/2026`, `15-03-2026` and `1,23,456` by the computer's regional settings, shows
-//! the `/` of a date format as the locale's date separator, groups `#,##0` digits the locale's way
-//! and gives the built-in formats 5–8, 14–22 and 37–44 a locale-specific code. GridCraft keeps one
-//! process-wide [`Locale`]: en-US unless the desktop app (from the operating system) or the command
-//! line (`DEXSHEETS_LOCALE`) sets another at start-up.
+//! GridCraft's [`region`](crate::region) decides how typed text is read and how cells show
+//! (separators, digit grouping, day-month-year order, month names, the system short date). Its
+//! regions are fixed CLDR tables chosen by tag; a computer's own settings (a custom date separator,
+//! 3;2 grouping in English (United States), a short date with two-digit days) are not one of them.
+//! A [`Locale`] holds those settings and [`region()`] turns them into a `Region` the session and the
+//! parser use, so the user's actual Windows values are never lost.
 //!
-//! Files never depend on it. Workbooks store serial numbers and format codes; writers never read
-//! the locale, so the same workbook always saves to the same bytes.
+//! Dexterity Sheets keeps, on top of the region, only what GridCraft's code does not do: the
+//! locale-specific codes of built-in formats 5–8, 15–21 and 37–44 (Excel's, observed under en-IN),
+//! the format typed currency amounts get, whether a typed ISO date keeps `yyyy-mm-dd`, the rules
+//! Excel follows for typed dates (`locale/dex_parse.rs`) and `TEXT()` grouping digits the
+//! locale's way.
+//!
+//! One process-wide [`Locale`]: en-US unless the desktop app (from the operating system) or the
+//! command line (`DEXSHEETS_LOCALE`) sets another at start-up. Files never depend on it.
 
 use std::cell::Cell;
 use std::sync::{LazyLock, RwLock};
 
-/// Order of day, month and year in an all-numeric date (`iDate` on Windows).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum DateOrder {
-    /// 3/4/2026 is 4 March (en-US).
-    Mdy,
-    /// 3/4/2026 is 3 April (en-IN, en-GB).
-    Dmy,
-    /// 2026/3/4 (ja-JP, sv-SE).
-    Ymd,
-}
+use crate::region::Region;
+/// Official GridCraft's types: one set of regional enums (variants as before).
+pub use crate::region::{DateOrder, Grouping};
 
-/// How the digits left of the decimal point are grouped (`sGrouping` on Windows).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Grouping {
-    /// Groups of three: 123,456,789.
-    Thousands,
-    /// Three, then pairs (`3;2`): 12,34,56,789.
-    Indian,
-}
+pub(crate) mod dex_parse;
 
 impl Grouping {
     /// True when a separator goes between two digits with `pos` digits to its right.
@@ -288,38 +281,110 @@ fn char_byte(s: &str, i: usize) -> usize {
     s.char_indices().nth(i).map_or(s.len(), |(b, _)| b)
 }
 
-static DEFAULT: LazyLock<Locale> = LazyLock::new(Locale::en_us);
-static CURRENT: RwLock<Option<&'static Locale>> = RwLock::new(None);
-
-thread_local! {
-    static SCOPED: Cell<Option<&'static Locale>> = const { Cell::new(None) };
+/// The [`Region`] these settings make: GridCraft's region for the locale's name (`en-IN`; a name
+/// it does not list resolves as [`crate::region::lookup`] says), with the computer's own decimal
+/// and group separators, grouping, day-month-year order, date separator, short date (built-in 14),
+/// short date and time (built-in 22) and currency symbol. Month and day names, AM/PM words and
+/// the long date stay the region's. When nothing differs it is GridCraft's own static region.
+fn region_of(l: &Locale) -> &'static Region {
+    let base = crate::region::lookup(&l.name);
+    let leak = |s: String| -> &'static str { Box::leak(s.into_boxed_str()) };
+    let mut r = *base;
+    r.decimal = l.decimal;
+    r.group = l.thousands;
+    r.grouping = l.grouping;
+    r.date_order = l.date_order;
+    r.date_sep = l.date_sep;
+    if let Some(code) = l.builtin(14).filter(|c| *c != r.short_date) {
+        r.short_date = leak(code.to_string());
+    }
+    if let Some(code) = l.builtin(22).filter(|c| *c != r.datetime) {
+        r.datetime = leak(code.to_string());
+    }
+    if !l.currency.is_empty() && l.currency != r.currency {
+        r.currency = leak(l.currency.clone());
+        r.currency_format = leak(format!("\"{}\"#,##0.00", l.currency));
+        r.currency_format_int = leak(format!("\"{}\"#,##0", l.currency));
+    }
+    if r == *base { base } else { Box::leak(Box::new(r)) }
 }
 
-/// The locale in effect on this thread: a [`scoped`] one, else the process-wide one.
-pub fn locale() -> &'static Locale {
-    if let Ok(Some(l)) = SCOPED.try_with(Cell::get) {
-        return l;
+/// A locale with the region it makes, both kept for the rest of the process.
+type Settings = (&'static Locale, &'static Region);
+
+fn keep(l: Locale) -> Settings {
+    let region = region_of(&l);
+    (Box::leak(Box::new(l)), region)
+}
+
+static DEFAULT: LazyLock<Settings> = LazyLock::new(|| keep(Locale::en_us()));
+static CURRENT: RwLock<Option<Settings>> = RwLock::new(None);
+
+thread_local! {
+    static SCOPED: Cell<Option<Settings>> = const { Cell::new(None) };
+}
+
+fn settings() -> Settings {
+    if let Ok(Some(s)) = SCOPED.try_with(Cell::get) {
+        return s;
     }
     let current = match CURRENT.read() {
         Ok(g) => *g,
         Err(poisoned) => *poisoned.into_inner(),
     };
-    current.unwrap_or(&DEFAULT)
+    current.unwrap_or(*DEFAULT)
+}
+
+/// The locale in effect on this thread: a [`scoped`] one, else the process-wide one.
+pub fn locale() -> &'static Locale {
+    settings().0
+}
+
+/// The region of the locale in effect ([`locale`]): what typed text is read in, and what a
+/// session shows when neither `--region` nor a saved region choice decides. English (United
+/// States) by default, GridCraft's own [`EN_US`](crate::region::EN_US).
+pub fn region() -> &'static Region {
+    settings().1
+}
+
+/// Whether `r` is the region of the computer's settings ([`region`]): only then do the
+/// Dexterity rules for typed dates, the locale's format codes and the `/` date separator apply.
+/// A region chosen by tag (`--region`, a saved choice) behaves as official GridCraft's.
+pub fn is_current(r: &Region) -> bool {
+    *r == *region()
+}
+
+/// The region a session uses when no `--region` override is set (hook in `Session::region`).
+/// GridCraft's order is the override, then the saved preference, then English (United States).
+/// Dexterity Sheets puts the computer's settings in place of that default: the saved tag decides
+/// only when it is a region other than the default one, which is all GridCraft's preference file
+/// can tell apart (it saves the default as `en-US` too).
+pub fn saved_or_system(saved: &str) -> &'static Region {
+    match crate::region::find(saved) {
+        Some(r) if r.tag != crate::region::default_region().tag => r,
+        _ => region(),
+    }
+}
+
+/// Whether a saved region tag is a choice of its own (anything but the default `en-US`), so the
+/// computer's settings stay out ([`saved_or_system`]).
+pub fn is_region_choice(saved: &str) -> bool {
+    crate::region::find(saved).is_some_and(|r| r.tag != crate::region::default_region().tag)
 }
 
 /// Sets the process-wide locale. Meant to be called once at start-up: each call keeps its locale
 /// for the rest of the process (so the format codes it lends out stay valid).
 pub fn set_locale(l: Locale) {
-    let leaked: &'static Locale = Box::leak(Box::new(l));
+    let kept = keep(l);
     match CURRENT.write() {
-        Ok(mut g) => *g = Some(leaked),
-        Err(poisoned) => *poisoned.into_inner() = Some(leaked),
+        Ok(mut g) => *g = Some(kept),
+        Err(poisoned) => *poisoned.into_inner() = Some(kept),
     }
 }
 
 /// Restores the previous thread locale when dropped.
 pub struct ScopedLocale {
-    previous: Option<&'static Locale>,
+    previous: Option<Settings>,
 }
 
 impl Drop for ScopedLocale {
@@ -332,8 +397,8 @@ impl Drop for ScopedLocale {
 /// Uses `l` on this thread only until the returned guard drops (tests, previews). Like
 /// [`set_locale`], the locale is kept for the rest of the process.
 pub fn scoped(l: Locale) -> ScopedLocale {
-    let leaked: &'static Locale = Box::leak(Box::new(l));
-    let previous = SCOPED.try_with(|s| s.replace(Some(leaked))).ok().flatten();
+    let kept = keep(l);
+    let previous = SCOPED.try_with(|s| s.replace(Some(kept))).ok().flatten();
     ScopedLocale { previous }
 }
 

@@ -1,19 +1,11 @@
 //! Dexterity Sheets desktop app (GridCraft-based; the binary is `DexteritySheets`).
 //!
-<<<<<<< Dexterity Sheets
 //! Usage: `DexteritySheets [--control <port> [--control-token <token>] [--automation-read-root <dir>]
-//! [--automation-write-root <dir>]] [--sample <name>] [files…]`
-||||||| before
-//! Usage: `gridcraft [--control <port> [--control-token <token>] [--automation-read-root <dir>]
-//! [--automation-write-root <dir>]] [--sample <name>] [files…]`
-=======
-//! Usage: `gridcraft [--control <port> [--control-token <token>] [--automation-read-root <dir>]
 //! [--automation-write-root <dir>]] [--sample <name>] [--region <tag>] [files…]`
 //!
 //! `--region <tag>` (or `--region=<tag>`) overrides the saved region for DATEVALUE and
 //! TIMEVALUE for this launch before the first workbook recalculation. The default is en-US; this choice
 //! is independent of interface language and does not change canonical command input.
->>>>>>> official GridCraft
 //!
 //! `--control <port>` (or `GRIDCRAFT_CONTROL_PORT`) serves the framework's loopback control server
 //! for the whole run (`craft_automation::server`, the one agents reach through the ArtCraft
@@ -646,14 +638,9 @@ fn main() -> eframe::Result<()> {
             None => logger.no_file(),
         }
     }
-<<<<<<< Dexterity Sheets
-    // Regional settings (date order and separator, digit grouping) before any workbook is read.
-    regional::apply();
-    let mut session = Session::new();
-||||||| before
-    let mut session = Session::new();
-=======
     let mut app = SheetApp::new(Session::new(), services());
+    // Dexterity Sheets: crash recovery, links and notifications belong to the desktop app only.
+    gridcraft_ui_egui::dex_ui::enable_desktop();
     app.watch_desktop_theme();
     // Load the saved region and then the explicit override before a sample, blank workbook
     // or command-line file can perform its first recalculation.
@@ -661,36 +648,14 @@ fn main() -> eframe::Result<()> {
     if let Some(region) = parsed.region {
         app.session.set_region_override(region);
     }
->>>>>>> official GridCraft
+    // Regional settings (date order and separator, digit grouping) below `--region` and a saved
+    // region choice, before any workbook is read.
+    regional::apply(&app.session.prefs.region, parsed.region.is_some());
     if let Some(s) = &sample
         && let Err(e) = app.session.execute("file.new", json!({"sample": s}))
     {
         log::warn!("sample {s}: {e}");
     }
-<<<<<<< Dexterity Sheets
-    let mut app = SheetApp::new(session, services());
-    // Dexterity Sheets: crash recovery, links and notifications belong to the desktop app only.
-    gridcraft_ui_egui::dex_ui::enable_desktop();
-    app.watch_desktop_theme();
-    // The updater is a stable-only service: a nightly is installed, replaced and updated by the
-    // Launcher, so it never checks for one, never prompts and never writes craft-update's state.
-    if !nightly {
-        app.start_update_check();
-    }
-    load_prefs(&mut app);
-    // Stamp the startup workbook's author from the persisted user name.
-||||||| before
-    let mut app = SheetApp::new(session, services());
-    app.watch_desktop_theme();
-    // The updater is a stable-only service: a nightly is installed, replaced and updated by the
-    // Launcher, so it never checks for one, never prompts and never writes craft-update's state.
-    if !nightly {
-        app.start_update_check();
-    }
-    load_prefs(&mut app);
-    // Stamp the startup workbook's author from the persisted user name.
-=======
->>>>>>> official GridCraft
     if app.session.documents().is_empty() {
         app.session.new_workbook();
     }

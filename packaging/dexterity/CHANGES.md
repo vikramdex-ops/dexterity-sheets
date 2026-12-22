@@ -9,6 +9,8 @@ its newest changes); the release notes on GitHub list every one of them with its
 
 ## Unreleased
 
+- Regional formats: Dexterity Sheets now uses GridCraft's regions. Dates, numbers and grouping still follow your Windows regional settings by default; a region given with `--region`, or one saved in the settings other than English (United States), now takes their place, and then typed text and display both follow that region.
+
 ## 1.9.5 · 21 December 2026
 
 - More fixes and improvements from official GridCraft (still GridCraft 0.20.0): 48 changes, the newest below. The release notes on GitHub list them all.

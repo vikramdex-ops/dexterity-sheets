@@ -2,28 +2,17 @@
 //!
 //! Recognises numbers with thousands separators, percentages, currency, scientific notation,
 //! fractions (`1 1/2`), dates (`3/4/2026`, `2026-03-04`, `4-Mar-2026`, `Mar 4, 2026`), times
-<<<<<<< Dexterity Sheets
-//! (`10:30`, `10:30:15 PM`) and date-times, the way Excel does under the current
-//! [`locale`](crate::locale): day/month order, date separator, digit grouping and the formats it
-//! applies follow it (en-US by default).
-||||||| before
-//! (`10:30`, `10:30:15 PM`) and date-times. Locale: en-US.
-=======
 //! (`10:30`, `10:30:15 PM`) and date-times. [`parse_input`] reads them the en-US way;
 //! [`parse_input_in`] reads what someone types in another [`Region`]: its decimal and group
 //! separators (`1.234,56`), currency symbol, day-month-year order (`25/09/2026`), month names
 //! and AM/PM words.
->>>>>>> official GridCraft
 
-<<<<<<< Dexterity Sheets
-use crate::date::{DateSystem, MONTHS, serial_from_ymd, time_fraction};
-use crate::locale::{DateOrder, Grouping, Locale, locale};
-||||||| before
-use crate::date::{DateSystem, MONTHS, serial_from_ymd, time_fraction};
-=======
 use crate::date::{DateSystem, serial_from_ymd, time_fraction};
 use crate::region::{DateOrder, EN_US, Grouping, Region};
->>>>>>> official GridCraft
+// Dexterity Sheets: the computer's regional settings on top of the region (locale/dex_parse.rs).
+#[cfg(test)]
+use crate::locale::Locale;
+use crate::locale::dex_parse::{self as dex, currency_symbol};
 use crate::value::{CellError, Value};
 
 /// A parsed entry: its value and the number format Excel would apply automatically.
@@ -36,7 +25,7 @@ pub struct Parsed {
 /// Interprets typed cell input (not formulas) the en-US way. Text that isn't a number, date,
 /// boolean or error stays text. A leading apostrophe forces text. Files and imports use this.
 pub fn parse_input(s: &str, sys: DateSystem) -> Parsed {
-    parse_input_in(s, sys, &EN_US)
+    parse_input_in(s, sys, dex::region_for(&EN_US))
 }
 
 /// [`parse_input`] for what a person types in `region`. The formats it returns are canonical
@@ -59,7 +48,7 @@ pub fn parse_input_in(s: &str, sys: DateSystem, region: &Region) -> Parsed {
         return Parsed { value: Value::Error(e), format: None };
     }
     if let Some((n, f)) = parse_numeric(t, sys, region) {
-        return Parsed { value: Value::number(n), format: f };
+        return Parsed { value: Value::number(n), format: dex::format(f, region) };
     }
     Parsed { value: Value::text(s), format: None }
 }
@@ -72,7 +61,7 @@ pub fn parse_number_text(s: &str) -> Option<f64> {
 
 /// Like [`parse_number_text`], with date text read in the given workbook date system.
 pub fn parse_number_text_in(s: &str, sys: DateSystem) -> Option<f64> {
-    parse_numeric(s.trim(), sys, &EN_US).map(|(n, _)| n)
+    parse_numeric(s.trim(), sys, dex::region_for(&EN_US)).map(|(n, _)| n)
 }
 
 /// Whether typed cell input is meant as a formula: it starts with `=`, or, as Lotus 1-2-3 users
@@ -95,19 +84,9 @@ pub fn number_stored_as_text(s: &str) -> Option<f64> {
     let t = s.trim();
     // The same parentheses typed entry reads, accounting forms included: `$(5)`, `(5)%`.
     match parenthesized(t) {
-<<<<<<< Dexterity Sheets
         Some(inner) if inner.strip_prefix(currency_symbol()).map_or(inner.as_str(), str::trim_start).starts_with(['-', '+', '(']) => None,
-        Some(inner) => parse_plain(&inner).map(|(n, _)| -n),
-        None => parse_plain(t).map(|(n, _)| n),
-||||||| before
-        Some(inner) if inner.strip_prefix('$').map_or(inner.as_str(), str::trim_start).starts_with(['-', '+', '(']) => None,
-        Some(inner) => parse_plain(&inner).map(|(n, _)| -n),
-        None => parse_plain(t).map(|(n, _)| n),
-=======
-        Some(inner) if inner.strip_prefix('$').map_or(inner.as_str(), str::trim_start).starts_with(['-', '+', '(']) => None,
-        Some(inner) => parse_plain(&inner, &EN_US).map(|(n, _)| -n),
-        None => parse_plain(t, &EN_US).map(|(n, _)| n),
->>>>>>> official GridCraft
+        Some(inner) => parse_plain(&inner, dex::region_for(&EN_US)).map(|(n, _)| -n),
+        None => parse_plain(t, dex::region_for(&EN_US)).map(|(n, _)| n),
     }
 }
 
@@ -159,33 +138,11 @@ fn parenthesized(t: &str) -> Option<String> {
     Some(format!("{currency}{}{percent}", body.trim()))
 }
 
-<<<<<<< Dexterity Sheets
-/// Signs, currency, thousands separators, percent, exponent.
-fn parse_plain(t: &str) -> Option<(f64, Option<&'static str>)> {
-    let loc = locale();
-    // Other decimal and grouping characters read as `.` and `,`; a `.` or `,` that is neither
-    // stays unreadable.
-    let mapped: String;
-    let t = if loc.decimal != '.' || loc.thousands != ',' {
-        mapped = t
-            .chars()
-            .map(|c| match c {
-                _ if c == loc.decimal => '.',
-                _ if c == loc.thousands => ',',
-                '.' | ',' => '\u{FFFD}',
-                _ => c,
-            })
-            .collect();
-        mapped.as_str()
-    } else {
-        t
-    };
-||||||| before
-/// Signs, currency, thousands separators, percent, exponent.
-fn parse_plain(t: &str) -> Option<(f64, Option<&'static str>)> {
-=======
 /// Digit groups of an integer part, accepted when they follow the region's grouping.
 fn groups_ok(groups: &[&str], grouping: Grouping) -> bool {
+    if let Some(ok) = dex::groups_ok(groups, grouping) {
+        return ok;
+    }
     let (Some(first), Some(last)) = (groups.first(), groups.last()) else { return false };
     if first.is_empty() || first.len() > 3 {
         return false;
@@ -203,36 +160,12 @@ fn groups_ok(groups: &[&str], grouping: Grouping) -> bool {
 
 /// Signs, currency, group separators, percent, exponent.
 fn parse_plain(t: &str, r: &Region) -> Option<(f64, Option<&'static str>)> {
->>>>>>> official GridCraft
     let mut s = t;
     let mut neg = false;
     let mut currency = false;
     let mut percent = false;
     if let Some(rest) = s.strip_prefix('-') {
         neg = true;
-<<<<<<< Dexterity Sheets
-        s = r.trim_start();
-    } else if let Some(r) = s.strip_prefix('+') {
-        s = r.trim_start();
-    }
-    if let Some(r) = s.strip_prefix(loc.currency.as_str()) {
-        currency = true;
-        s = r.trim_start();
-        if !neg && let Some(r2) = s.strip_prefix('-') {
-            neg = true;
-            s = r2;
-||||||| before
-        s = r.trim_start();
-    } else if let Some(r) = s.strip_prefix('+') {
-        s = r.trim_start();
-    }
-    if let Some(r) = s.strip_prefix('$') {
-        currency = true;
-        s = r.trim_start();
-        if !neg && let Some(r2) = s.strip_prefix('-') {
-            neg = true;
-            s = r2;
-=======
         s = rest.trim_start();
     } else if let Some(rest) = s.strip_prefix('+') {
         s = rest.trim_start();
@@ -245,7 +178,6 @@ fn parse_plain(t: &str, r: &Region) -> Option<(f64, Option<&'static str>)> {
                 neg = true;
                 s = rest2;
             }
->>>>>>> official GridCraft
         }
     } else if let Some(rest) = s.trim_end().strip_suffix(r.currency) {
         currency = true;
@@ -265,22 +197,10 @@ fn parse_plain(t: &str, r: &Region) -> Option<(f64, Option<&'static str>)> {
     }
     let has_sep = s.chars().any(|c| r.is_group(c));
     let digits: String = if has_sep {
-<<<<<<< Dexterity Sheets
-        let (int, frac) = s.split_once('.').map_or((s, None), |(a, b)| (a, Some(b)));
-        let groups: Vec<&str> = int.split(',').collect();
-        if !groups_ok(&groups, loc.grouping) {
-||||||| before
-        // Thousands separators must be in groups of three before the decimal point.
-        let (int, frac) = s.split_once('.').map_or((s, None), |(a, b)| (a, Some(b)));
-        let groups: Vec<&str> = int.split(',').collect();
-        let first = groups.first()?;
-        if first.is_empty() || first.len() > 3 || groups.iter().skip(1).any(|g| g.len() != 3) {
-=======
         // Group separators must split the integer part into valid groups.
         let (int, frac) = s.split_once(r.decimal).map_or((s, None), |(a, b)| (a, Some(b)));
         let groups: Vec<&str> = int.split(|c| r.is_group(c)).collect();
         if !groups_ok(&groups, r.grouping) {
->>>>>>> official GridCraft
             return None;
         }
         let mut d = groups.concat();
@@ -314,19 +234,7 @@ fn parse_plain(t: &str, r: &Region) -> Option<(f64, Option<&'static str>)> {
     }
     let decimals = digits.contains('.');
     let fmt = if currency {
-<<<<<<< Dexterity Sheets
-        Some(match (loc.currency.as_str(), digits.contains('.')) {
-            ("$", true) => "\"$\"#,##0.00",
-            ("$", false) => "\"$\"#,##0",
-            // Elsewhere the locale's currency built-in (en-IN `₹1,500` gets id 6, observed).
-            (_, true) => builtin(loc, 8),
-            (_, false) => builtin(loc, 6),
-        })
-||||||| before
-        Some(if digits.contains('.') { "\"$\"#,##0.00" } else { "\"$\"#,##0" })
-=======
         Some(if decimals { r.currency_format } else { r.currency_format_int })
->>>>>>> official GridCraft
     } else if percent {
         Some(if decimals { "0.00%" } else { "0%" })
     } else if sci {
@@ -339,36 +247,6 @@ fn parse_plain(t: &str, r: &Region) -> Option<(f64, Option<&'static str>)> {
     Some((n, fmt))
 }
 
-<<<<<<< Dexterity Sheets
-/// The currency symbol typed amounts may carry (`$` in en-US, `₹` in en-IN; Excel under en-IN
-/// keeps `$5` as text).
-fn currency_symbol() -> &'static str {
-    let symbol = locale().currency.as_str();
-    if symbol.is_empty() { "$" } else { symbol }
-}
-
-/// Whether the digit groups between the separators of a typed number are acceptable.
-///
-/// Groups of three (en-US): every group after the first has three digits, the first one to
-/// three. Indian grouping (observed in Excel under en-IN, typed and in `VALUE`): the first group
-/// has any digits, the last one at least three and those between at least two, so `1,23,456`,
-/// `123,456`, `1,2345` and `12,34,56,789` are numbers but `1,23`, `12,345,67` and `1,2,345` text.
-fn groups_ok(groups: &[&str], grouping: Grouping) -> bool {
-    let Some((first, rest)) = groups.split_first() else { return false };
-    if first.is_empty() {
-        return false;
-    }
-    match grouping {
-        Grouping::Thousands => first.len() <= 3 && rest.iter().all(|g| g.len() == 3),
-        Grouping::Indian => {
-            let Some((last, middle)) = rest.split_last() else { return true };
-            last.len() >= 3 && middle.iter().all(|g| g.len() >= 2)
-        }
-    }
-}
-
-||||||| before
-=======
 /// The whole part of a mixed fraction, with the region's separators (`1.000` is a thousand in
 /// de-DE). Regions with a point decimal read it as before.
 fn whole_part(s: &str, r: &Region) -> Option<f64> {
@@ -381,7 +259,6 @@ fn whole_part(s: &str, r: &Region) -> Option<f64> {
     }
 }
 
->>>>>>> official GridCraft
 /// A plain ASCII number: digits, with an optional `.digits` fraction when `frac` is set. Rejects
 /// `nan`, `inf`, signs and exponents that `f64::from_str` would accept, and digits too many for a
 /// finite number (#2163).
@@ -475,55 +352,6 @@ fn parse_time(t: &str, r: &Region) -> Option<(f64, bool, bool)> {
     Some((time_fraction(h, m, s), parts.len() == 3, ampm.is_some()))
 }
 
-<<<<<<< Dexterity Sheets
-/// A locale built-in format code (en-US's when the locale has none).
-fn builtin(loc: &'static Locale, id: u32) -> &'static str {
-    let en_us = match id {
-        15 => "d-mmm-yy",
-        16 => "d-mmm",
-        17 => "mmm-yy",
-        18 => "h:mm AM/PM",
-        19 => "h:mm:ss AM/PM",
-        20 => "h:mm",
-        21 => "h:mm:ss",
-        22 => "m/d/yyyy h:mm",
-        _ => "m/d/yyyy",
-    };
-    loc.builtin(id).unwrap_or(en_us)
-}
-
-/// All digits, at most `max` of them (Excel keeps `001-002` and `1-002-2026` as text).
-fn digits_part(s: &str, max: usize) -> Option<i64> {
-    let s = s.trim();
-    if s.is_empty() || s.len() > max || !s.bytes().all(|b| b.is_ascii_digit()) {
-        return None;
-    }
-    s.parse::<i64>().ok()
-}
-
-/// A one- or two-digit year as Excel completes it (00–29 → 2000s, 30–99 → 1900s), or a
-/// four-digit year. Three- and five-digit years are not years.
-fn year_part(s: &str) -> Option<i64> {
-    let y = digits_part(s, 4)?;
-    match s.trim().len() {
-        1 | 2 => Some(if y < 30 { 2000 + y } else { 1900 + y }),
-        4 => Some(y),
-        _ => None,
-    }
-}
-
-/// Dates as typed under the current locale (observed in Excel under en-IN, and en-US rules):
-/// - `/` and `-` separate the parts, and so does the locale's own date separator; `.` does not
-///   otherwise, so `1.2.3` and `1.5.2026` stay text;
-/// - day and month have one or two digits, the year one, two or four (`001-002` is text);
-/// - a four-digit first part is always year-month-day; otherwise the locale's order applies;
-/// - two numbers are day and month of the current year in the locale's order, else month and
-///   year (`5-45` is May 1945).
-fn parse_date(t: &str, sys: DateSystem) -> Option<(f64, &'static str)> {
-    let loc = locale();
-||||||| before
-fn parse_date(t: &str, sys: DateSystem) -> Option<(f64, &'static str)> {
-=======
 /// A two-digit year is 20xx below 30, else 19xx.
 fn full_year(y: i64, digits: usize) -> i64 {
     if digits <= 2 { if y < 30 { 2000 + y } else { 1900 + y } } else { y }
@@ -537,29 +365,10 @@ fn is_connector(w: &str, r: &Region) -> bool {
 
 /// Read regional numeric or named-month dates into a workbook-system serial and canonical format.
 fn parse_date(t: &str, sys: DateSystem, r: &Region) -> Option<(f64, &'static str)> {
->>>>>>> official GridCraft
+    if let Some(found) = dex::date(t, sys, r, valid_ymd) {
+        return found;
+    }
     let t = t.trim().trim_end_matches(',');
-<<<<<<< Dexterity Sheets
-    let num2 = |s: &str| digits_part(s, 2);
-    let is_sep = |c: char| c == '/' || c == '-' || c == loc.date_sep;
-    let parts: Vec<&str> = t.split(is_sep).collect();
-    if let [a, b, c] = parts.as_slice() {
-        let (a, b, c) = (a.trim(), b.trim(), c.trim());
-        // yyyy-mm-dd or yyyy/mm/dd in every locale.
-||||||| before
-    let num = |s: &str| {
-        let s = s.trim();
-        if s.is_empty() || !s.bytes().all(|b| b.is_ascii_digit()) {
-            return None;
-        }
-        s.parse::<i64>().ok()
-    };
-    // ISO yyyy-mm-dd or yyyy/mm/dd
-    let seps: &[char] = &['/', '-', '.'];
-    let parts: Vec<&str> = t.split(seps).collect();
-    if parts.len() == 3 {
-        let (a, b, c) = (parts[0].trim(), parts[1].trim(), parts[2].trim());
-=======
     let num = |s: &str| {
         let s = s.trim();
         if s.is_empty() || !s.bytes().all(|b| b.is_ascii_digit()) {
@@ -573,35 +382,14 @@ fn parse_date(t: &str, sys: DateSystem, r: &Region) -> Option<(f64, &'static str
     if parts.len() == 3 {
         let (a, b, c) = (parts.first()?.trim(), parts.get(1)?.trim(), parts.get(2)?.trim());
         // Year first: ISO yyyy-mm-dd or yyyy/mm/dd.
->>>>>>> official GridCraft
         if a.len() == 4
-            && let (Some(y), Some(m), Some(d)) = (digits_part(a, 4), num2(b), num2(c))
+            && let (Some(y), Some(m), Some(d)) = (num(a), num(b), num(c))
         {
-<<<<<<< Dexterity Sheets
-            let fmt = if loc.iso_keeps_format { "yyyy-mm-dd" } else { builtin(loc, 14) };
-            return valid_ymd(sys, y, m, d).map(|s| (s, fmt));
-||||||| before
-            return valid_ymd(sys, y, m, d).map(|s| (s, "yyyy-mm-dd"));
-=======
             // A year-first region typing its own short date keeps the system short date.
             let own = r.date_order == DateOrder::Ymd && t.contains(r.date_sep) && r.date_sep != '-';
             let fmt = if own { "m/d/yyyy" } else { "yyyy-mm-dd" };
             return valid_ymd(sys, y, m, d).map(|s| (s, fmt));
->>>>>>> official GridCraft
         }
-<<<<<<< Dexterity Sheets
-        let (d, m, y) = match loc.date_order {
-            DateOrder::Mdy => (b, a, c),
-            DateOrder::Dmy => (a, b, c),
-            DateOrder::Ymd => (c, b, a),
-        };
-        if let (Some(m), Some(d), Some(y)) = (num2(m), num2(d), year_part(y)) {
-            return valid_ymd(sys, y, m, d).map(|s| (s, builtin(loc, 14)));
-||||||| before
-        if let (Some(m), Some(d), Some(y)) = (num(a), num(b), num(c)) {
-            let y = if c.len() <= 2 { if y < 30 { 2000 + y } else { 1900 + y } } else { y };
-            return valid_ymd(sys, y, m, d).map(|s| (s, "m/d/yyyy"));
-=======
         if let (Some(x), Some(y), Some(z)) = (num(a), num(b), num(c)) {
             let (m, d, yy, ydigits) = match r.date_order {
                 DateOrder::Mdy => (x, y, z, c.len()),
@@ -609,45 +397,8 @@ fn parse_date(t: &str, sys: DateSystem, r: &Region) -> Option<(f64, &'static str
                 DateOrder::Ymd => (y, z, x, a.len()),
             };
             return valid_ymd(sys, full_year(yy, ydigits), m, d).map(|s| (s, "m/d/yyyy"));
->>>>>>> official GridCraft
         }
         // 4-Mar-2026
-<<<<<<< Dexterity Sheets
-        if let (Some(d), Some(m), Some(y)) = (num2(a), month_from_name(b), year_part(c)) {
-            return valid_ymd(sys, y, m as i64, d).map(|s| (s, builtin(loc, 15)));
-        }
-    }
-    if let [a, b] = parts.as_slice() {
-        let (a, b) = (a.trim(), b.trim());
-        if let Some(x) = num2(a)
-            && !b.is_empty()
-            && b.bytes().all(|c| c.is_ascii_digit())
-        {
-            // Day and month of the current year: 3/4 is 4 March in en-US, 3 April in en-IN.
-            if let Some(y) = num2(b) {
-                let (m, d) = if loc.date_order == DateOrder::Dmy { (y, x) } else { (x, y) };
-                if let Some(s) = valid_ymd(sys, current_year(), m, d) {
-                    return Some((s, builtin(loc, 16)));
-                }
-||||||| before
-        if let (Some(d), Some(m), Some(y)) = (num(a), month_from_name(b), num(c)) {
-            let y = if c.len() <= 2 { if y < 30 { 2000 + y } else { 1900 + y } } else { y };
-            return valid_ymd(sys, y, m as i64, d).map(|s| (s, "d-mmm-yy"));
-        }
-    }
-    if parts.len() == 2 {
-        let (a, b) = (parts[0].trim(), parts[1].trim());
-        // m/d in the current year is ambiguous without a clock; use month/day of 2026? Excel uses
-        // the current year. We accept d-mmm / mmm-d only with month names, and m/d → current year.
-        if let (Some(m), Some(d)) = (num(a), num(b)) {
-            let y = current_year();
-            if (1..=12).contains(&m) && (1..=31).contains(&d) {
-                return valid_ymd(sys, y, m, d).map(|s| (s, "d-mmm"));
-            }
-            // m/yyyy
-            if (1..=12).contains(&m) && b.len() == 4 {
-                return valid_ymd(sys, d, m, 1).map(|s| (s, "mmm-yy"));
-=======
         if let (Some(d), Some(m), Some(y)) = (num(a), month_name(b), num(c)) {
             return valid_ymd(sys, full_year(y, c.len()), m as i64, d).map(|s| (s, "d-mmm-yy"));
         }
@@ -670,61 +421,15 @@ fn parse_date(t: &str, sys: DateSystem, r: &Region) -> Option<(f64, &'static str
             }
             if a.len() == 4 && r.date_order == DateOrder::Ymd && (1..=12).contains(&y) {
                 return valid_ymd(sys, x, y, 1).map(|s| (s, "mmm-yy"));
->>>>>>> official GridCraft
             }
-            // Month and year: 5-45 is May 1945, 3/2026 March 2026.
-            return year_part(b).and_then(|y| valid_ymd(sys, y, x, 1)).map(|s| (s, builtin(loc, 17)));
         }
-<<<<<<< Dexterity Sheets
-        if let (Some(d), Some(m)) = (num2(a), month_from_name(b)) {
-            return valid_ymd(sys, current_year(), m as i64, d).map(|s| (s, builtin(loc, 16)));
-||||||| before
-        if let (Some(d), Some(m)) = (num(a), month_from_name(b)) {
-            return valid_ymd(sys, current_year(), m as i64, d).map(|s| (s, "d-mmm"));
-=======
         if let (Some(d), Some(m)) = (num(a), month_name(b)) {
             return valid_ymd(sys, current_year(), m as i64, d).map(|s| (s, "d-mmm"));
->>>>>>> official GridCraft
         }
-<<<<<<< Dexterity Sheets
-        if let Some(m) = month_from_name(a) {
-            // Month first: `Mar-26` is 26 March in en-US but March 2026 where the day comes first;
-            // a number that can't be a day is the year (`Mar-32` is March 1932).
-            if loc.date_order == DateOrder::Mdy
-                && let Some(s) = num2(b).and_then(|d| valid_ymd(sys, current_year(), m as i64, d))
-            {
-                return Some((s, builtin(loc, 16)));
-            }
-            return year_part(b).and_then(|y| valid_ymd(sys, y, m as i64, 1)).map(|s| (s, builtin(loc, 17)));
-||||||| before
-        if let (Some(m), Some(y)) = (month_from_name(a), num(b)) {
-            let y = if b.len() <= 2 { if y < 30 { 2000 + y } else { 1900 + y } } else { y };
-            return valid_ymd(sys, y, m as i64, 1).map(|s| (s, "mmm-yy"));
-=======
         if let (Some(m), Some(y)) = (month_name(a), num(b)) {
             return valid_ymd(sys, full_year(y, b.len()), m as i64, 1).map(|s| (s, "mmm-yy"));
->>>>>>> official GridCraft
         }
     }
-<<<<<<< Dexterity Sheets
-    // "Mar 4, 2026" / "March 4 2026" / "4 March 2026". Month first is text where the day comes
-    // first (observed under en-IN).
-    let words: Vec<&str> = t.split([' ', ',']).filter(|w| !w.is_empty()).collect();
-    if let [w0, w1, w2] = words.as_slice() {
-        if loc.date_order != DateOrder::Dmy
-            && let (Some(m), Some(d), Some(y)) = (month_from_name(w0), num2(w1), year_part(w2))
-        {
-            return valid_ymd(sys, y, m as i64, d).map(|s| (s, builtin(loc, 15)));
-||||||| before
-    // "Mar 4, 2026" / "March 4 2026" / "4 March 2026"
-    let words: Vec<&str> = t.split([' ', ',']).filter(|w| !w.is_empty()).collect();
-    if words.len() == 3 {
-        // Two-digit years follow the same 2029 rule as the dashed forms above.
-        let expand = |w: &str, y: i64| if w.len() <= 2 { if y < 30 { 2000 + y } else { 1900 + y } } else { y };
-        if let (Some(m), Some(d), Some(y)) = (month_from_name(words[0]), num(words[1]), num(words[2])) {
-            let y = expand(words[2], y);
-            return valid_ymd(sys, y, m as i64, d).map(|s| (s, "d-mmm-yy"));
-=======
     // "Mar 4, 2026" / "March 4 2026" / "4 March 2026" / "25 de septiembre de 2026" / "25. září 2026"
     let day_dot = r.date_sep == '.';
     let words: Vec<&str> = t.split([' ', ',']).filter(|w| !w.is_empty() && !is_connector(w, r)).collect();
@@ -734,19 +439,9 @@ fn parse_date(t: &str, sys: DateSystem, r: &Region) -> Option<(f64, &'static str
         let year_w = |w: &str| num_w(w).map(|y| full_year(y, w.trim_end_matches('.').len()));
         if let (Some(m), Some(d), Some(y)) = (month_name(w0), num_w(w1), year_w(w2)) {
             return valid_ymd(sys, y, m as i64, d).map(|s| (s, "d-mmm-yy"));
->>>>>>> official GridCraft
         }
-<<<<<<< Dexterity Sheets
-        if let (Some(d), Some(m), Some(y)) = (num2(w0), month_from_name(w1), year_part(w2)) {
-            return valid_ymd(sys, y, m as i64, d).map(|s| (s, builtin(loc, 15)));
-||||||| before
-        if let (Some(d), Some(m), Some(y)) = (num(words[0]), month_from_name(words[1]), num(words[2])) {
-            let y = expand(words[2], y);
-            return valid_ymd(sys, y, m as i64, d).map(|s| (s, "d-mmm-yy"));
-=======
         if let (Some(d), Some(m), Some(y)) = (num_w(w0), month_name(w1), year_w(w2)) {
             return valid_ymd(sys, y, m as i64, d).map(|s| (s, "d-mmm-yy"));
->>>>>>> official GridCraft
         }
     }
     None
@@ -774,25 +469,16 @@ pub fn current_year() -> i64 {
     2026
 }
 
-<<<<<<< Dexterity Sheets
-fn parse_datetime(t: &str, sys: DateSystem) -> Option<(f64, Option<&'static str>)> {
-    let loc = locale();
-    if let Some((tf, secs, ampm)) = parse_time(t) {
-||||||| before
-fn parse_datetime(t: &str, sys: DateSystem) -> Option<(f64, Option<&'static str>)> {
-    if let Some((tf, secs, ampm)) = parse_time(t) {
-=======
 /// Read regional dates, times or bounded date/time tails without quadratic prefix retries.
 fn parse_datetime(t: &str, sys: DateSystem, r: &Region) -> Option<(f64, Option<&'static str>)> {
     if let Some((tf, secs, ampm)) = parse_time(t, r) {
->>>>>>> official GridCraft
         let f = match (secs, ampm) {
             // 24 hours or more: elapsed hours, so 25:00 shows as 25:00:00, not 1:00.
             _ if tf >= 1.0 => "[h]:mm:ss",
-            (false, false) => builtin(loc, 20),
-            (true, false) => builtin(loc, 21),
-            (false, true) => builtin(loc, 18),
-            (true, true) => builtin(loc, 19),
+            (false, false) => "h:mm",
+            (true, false) => "h:mm:ss",
+            (false, true) => "h:mm AM/PM",
+            (true, true) => "h:mm:ss AM/PM",
         };
         return Some((tf, Some(f)));
     }
@@ -809,16 +495,8 @@ fn parse_datetime(t: &str, sys: DateSystem, r: &Region) -> Option<(f64, Option<&
         if b.len() > 36 || !time_start || !b.contains(r.time_sep) {
             continue;
         }
-<<<<<<< Dexterity Sheets
-        if let (Some((d, _)), Some((tf, _, _))) = (t.get(..i).and_then(|a| parse_date(a, sys)), parse_time(b)) {
-            return Some((d + tf, Some(builtin(loc, 22))));
-||||||| before
-        if let (Some((d, _)), Some((tf, _, _))) = (t.get(..i).and_then(|a| parse_date(a, sys)), parse_time(b)) {
-            return Some((d + tf, Some("m/d/yyyy h:mm")));
-=======
         if let (Some((d, _)), Some((tf, _, _))) = (t.get(..i).and_then(|a| parse_date(a, sys, r)), parse_time(b, r)) {
             return Some((d + tf, Some("m/d/yyyy h:mm")));
->>>>>>> official GridCraft
         }
     }
     None
