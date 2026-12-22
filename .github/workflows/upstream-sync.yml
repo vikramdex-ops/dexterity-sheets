@@ -15,11 +15,14 @@ name: Upstream sync
 #   build     Setup.exe, MSI, portable zip and server bundle built from the candidate; the
 #             installer smoke test installs, starts and uninstalls both installers.
 #   promote   main is fast-forwarded to the tested candidate. If someone pushed to main in the
-#             meantime nothing is forced: the next run merges again on top of their work.
+#             meantime nothing is forced: a new run starts at once and merges again on top of
+#             their work.
 #   release   draft → upload → verify → publish, then README/screenshots and the landing page.
 #   report    a failure opens (or updates) one "sync-failure" issue with the run link and what is
 #             left to settle; the next successful sync closes it. A candidate that failed its
-#             tests is put on `sync/pending`, so a fix pushed there is picked up.
+#             tests is put on `sync/pending`, so a fix pushed there is picked up, and is tested
+#             once more by itself (a flaky test or a GitHub outage needs no fix). Run by hand
+#             with `retry` to test it again later.
 #   assist    optional. With a CLAUDE_CODE_OAUTH_TOKEN secret (a Claude subscription token from
 #             `claude setup-token`; no API key) an agent settles the parked conflicts, or fixes a
 #             candidate that failed its tests, on `sync/pending`, at most three times per merge.
@@ -37,6 +40,10 @@ on:
     inputs:
       dry_run:
         description: Merge, test and build, but don't touch main or publish
+        type: boolean
+        default: false
+      retry:
+        description: Test the candidate on sync/pending once more although it already failed its checks
         type: boolean
         default: false
   push:
@@ -62,8 +69,9 @@ env:
 
 jobs:
   merge:
-    # A parked merge the sync itself just pushed has nothing to finish yet.
-    if: ${{ github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'Sync conflict:') }}
+    # A parked merge the sync itself just pushed has nothing to finish yet, and neither has a
+    # failed candidate the report job just put there: only a commit on top of either has.
+    if: ${{ github.event_name != 'push' || !(startsWith(github.event.head_commit.message, 'Sync conflict:') || startsWith(github.event.head_commit.message, 'Sync with upstream GridCraft')) }}
     runs-on: ubuntu-latest
     outputs:
       status: ${{ steps.sync.outputs.status }}
@@ -92,7 +100,7 @@ jobs:
           git config user.email "dexterity-sync@users.noreply.github.com"
       - name: Merge upstream GridCraft
         id: sync
-        run: python packaging/dexterity/sync_upstream.py --auto --park
+        run: python packaging/dexterity/sync_upstream.py --auto --park ${{ inputs.retry && '--retry' || '' }}
       - name: Park the conflicts on sync/pending
         if: steps.sync.outputs.parked != ''
         run: git push --force origin "${{ steps.sync.outputs.parked }}:refs/heads/sync/pending"
@@ -183,11 +191,16 @@ jobs:
           fetch-depth: 0
       - name: Fast-forward main to the tested candidate
         id: ff
+        env:
+          # GitHub's own token: it may start a workflow by hand, which SYNC_TOKEN need not be allowed to.
+          GH_TOKEN: ${{ github.token }}
         run: |
           git fetch origin main
           now=$(git rev-parse origin/main)
           if [ "$now" != "${{ needs.merge.outputs.main }}" ]; then
-            echo "::notice::main moved during the sync ($now). Nothing forced; the next run merges again on top of it."
+            echo "::notice::main moved during the sync ($now). Nothing forced; a new run that merges again on top of it starts now."
+            # Not left to the next 6-hourly run: the release would wait that long for nothing.
+            gh workflow run upstream-sync.yml --ref main || echo "::warning::Could not start the next run; the 6-hourly schedule merges again."
             echo "promoted=false" >> "$GITHUB_OUTPUT"; exit 0
           fi
           # A plain push: GitHub refuses it unless it is a fast-forward.
@@ -227,6 +240,14 @@ jobs:
           else
             gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/heads/sync/pending" -f sha="$CANDIDATE" >/dev/null
           fi
+      - name: Test a failed candidate once more by itself
+        # A flaky test, a lost runner or a GitHub outage needs no fix pushed: one retry settles
+        # it without a person. A retry that fails again is not retried (inputs.retry is set on it).
+        if: ${{ needs.merge.outputs.status == 'merged' && (needs.test.result == 'failure' || needs.build.result == 'failure') && !inputs.retry && !inputs.dry_run }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run upstream-sync.yml --ref main -f retry=true
       - name: Open, update or close the sync-failure issue
         run: |
           gh label create sync-failure --color d73a4a --description "The automatic upstream sync needs a person" --force || true
@@ -236,6 +257,8 @@ jobs:
             # Nothing on sync/pending can fix that, so the sync is done: say what is left instead.
             note="Dexterity Sheets $VERSION is published, but the README refresh or the landing page after it failed (often a GitHub outage). To finish: open $RUN and click Re-run failed jobs, or run Actions > Dexterity landing page > Run workflow. Nothing needs pushing to sync/pending."
             if [ -n "$open" ]; then gh issue close "$open" --comment "Released: $RUN ($STATUS). $note"; fi
+            # The landing page is the usual one to fail; start it again without waiting for a person.
+            GH_TOKEN="${{ github.token }}" gh workflow run dexterity-pages.yml --ref main || true
             echo "::error::$note"
             exit 1
           fi
