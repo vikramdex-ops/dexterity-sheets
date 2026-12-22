@@ -1019,14 +1019,8 @@ impl Session {
         // a later macro rollback. Steps execute with the debugger's machine out.
         let external_zoom = (self.depth == 0 && id != "macro.debug" && self.macro_debug.as_ref().is_some_and(|d| !d.stepping()))
             .then_some((self.prefs.default_zoom, self.default_zoom_writes));
-<<<<<<< Dexterity Sheets
-        let before = self.active().map(|d| (d.uid, d.wb.clone(), d.selection.clone()));
-        let dex_before = self.active().map(|d| (d.uid, d.revision));
-||||||| before
-        let before = self.active().map(|d| (d.uid, d.wb.clone(), d.selection.clone()));
-=======
         let mut before = self.active().map(|d| (d.uid, d.wb.clone(), d.selection.clone()));
->>>>>>> official GridCraft
+        let dex_before = self.active().map(|d| (d.uid, d.revision));
         // A dry run inside this command that a panic cuts short leaves journaling paused and its
         // touch log open; the panic branch puts both back.
         let paused_before = self.journal_paused;

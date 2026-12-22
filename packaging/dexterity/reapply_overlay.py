@@ -222,7 +222,8 @@ insert(
 insert(
     "crates/engine/src/lib.rs",
     "let dex_before =",
-    "        let before = self.active().map(|d| (d.uid, d.wb.clone(), d.selection.clone()));\n",
+    # Upstream made it `let mut before` (2026-12); the anchor leaves out the binding.
+    " = self.active().map(|d| (d.uid, d.wb.clone(), d.selection.clone()));\n",
     "        let dex_before = self.active().map(|d| (d.uid, d.revision));\n",
 )
 insert(
