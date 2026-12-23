@@ -9,6 +9,8 @@ its newest changes); the release notes on GitHub list every one of them with its
 
 ## Unreleased
 
+## 1.9.8 · 23 December 2026
+
 - More fixes and improvements from official GridCraft (still GridCraft 0.20.0): 2 changes, the newest below. The release notes on GitHub list them all.
 - From GridCraft: Reapply filters after sorting rows
 

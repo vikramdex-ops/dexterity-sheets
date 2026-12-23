@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <sub><!-- dex:release -->Version <b>1.9.7</b> · 23 December 2026 · based on GridCraft 0.20.0<!-- /dex:release --> · Windows 10 and 11 · no administrator rights needed · updates itself</sub>
+  <sub><!-- dex:release -->Version <b>1.9.8</b> · 23 December 2026 · based on GridCraft 0.20.0<!-- /dex:release --> · Windows 10 and 11 · no administrator rights needed · updates itself</sub>
 </p>
 
 <p align="center">
@@ -108,11 +108,10 @@
 ## What's new
 
 <!-- dex:whatsnew -->
-- More fixes and improvements from official GridCraft (still GridCraft 0.20.0): 3 changes, the newest below. The release notes on GitHub list them all.
-- From GridCraft: xlsx: typed dates with a negative UTC offset are read, not blank
-- From GridCraft: Dependencies: patch craft-libs' vendored hayro crates so craft-pdf compiles
+- More fixes and improvements from official GridCraft (still GridCraft 0.20.0): 2 changes, the newest below. The release notes on GitHub list them all.
+- From GridCraft: Reapply filters after sorting rows
 
-[Everything in 1.9.7](https://github.com/vikramdex-ops/dexterity-sheets/releases/tag/v1.9.7).
+[Everything in 1.9.8](https://github.com/vikramdex-ops/dexterity-sheets/releases/tag/v1.9.8).
 <!-- /dex:whatsnew -->
 
 Dexterity Sheets is built on the open-source [GridCraft](https://github.com/storytold/gridcraft)
