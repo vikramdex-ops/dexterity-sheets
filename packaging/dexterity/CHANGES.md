@@ -9,6 +9,8 @@ its newest changes); the release notes on GitHub list every one of them with its
 
 ## Unreleased
 
+## 1.9.7 · 23 December 2026
+
 - More fixes and improvements from official GridCraft (still GridCraft 0.20.0): 3 changes, the newest below. The release notes on GitHub list them all.
 - From GridCraft: xlsx: typed dates with a negative UTC offset are read, not blank
 - From GridCraft: Dependencies: patch craft-libs' vendored hayro crates so craft-pdf compiles

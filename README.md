@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <sub><!-- dex:release -->Version <b>1.9.6</b> · 22 December 2026 · based on GridCraft 0.20.0<!-- /dex:release --> · Windows 10 and 11 · no administrator rights needed · updates itself</sub>
+  <sub><!-- dex:release -->Version <b>1.9.7</b> · 23 December 2026 · based on GridCraft 0.20.0<!-- /dex:release --> · Windows 10 and 11 · no administrator rights needed · updates itself</sub>
 </p>
 
 <p align="center">
@@ -108,14 +108,11 @@
 ## What's new
 
 <!-- dex:whatsnew -->
-- Regional formats: Dexterity Sheets now uses GridCraft's regions. Dates, numbers and grouping still follow your Windows regional settings by default; a region given with `--region`, or one saved in the settings other than English (United States), now takes their place, and then typed text and display both follow that region.
-- More fixes and improvements from official GridCraft (still GridCraft 0.20.0): 24 changes, the newest below. The release notes on GitHub list them all.
-- From GridCraft: Table filter: searching again appends to the active selection
-- From GridCraft: UI: drag and reorder PivotTable fields
-- From GridCraft: Use the shared Region parser for DATEVALUE/TIMEVALUE and recalculation
-- From GridCraft: M12: display numbers, dates and times in a region (numfmt, engine display)
+- More fixes and improvements from official GridCraft (still GridCraft 0.20.0): 3 changes, the newest below. The release notes on GitHub list them all.
+- From GridCraft: xlsx: typed dates with a negative UTC offset are read, not blank
+- From GridCraft: Dependencies: patch craft-libs' vendored hayro crates so craft-pdf compiles
 
-[Everything in 1.9.6](https://github.com/vikramdex-ops/dexterity-sheets/releases/tag/v1.9.6) and 2 more.
+[Everything in 1.9.7](https://github.com/vikramdex-ops/dexterity-sheets/releases/tag/v1.9.7).
 <!-- /dex:whatsnew -->
 
 Dexterity Sheets is built on the open-source [GridCraft](https://github.com/storytold/gridcraft)
