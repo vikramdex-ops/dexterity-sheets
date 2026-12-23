@@ -714,15 +714,9 @@ impl Session {
     /// Effective region: a launch override, an explicit preference, then system or canonical defaults.
     pub fn region(&self) -> &'static gridcraft_core::Region {
         self.region_override
-<<<<<<< Dexterity Sheets
-            // Dexterity Sheets: the computer's regional settings in place of the en-US default (core/src/locale.rs).
-            .unwrap_or_else(|| gridcraft_core::locale::saved_or_system(&self.prefs.region))
-||||||| before
-            .unwrap_or_else(|| gridcraft_core::region::find(&self.prefs.region).unwrap_or_else(gridcraft_core::region::default_region))
-=======
             .or_else(|| gridcraft_core::region::find(&self.prefs.region))
             .or(self.system_region)
-            .unwrap_or_else(gridcraft_core::region::default_region)
+            .unwrap_or_else(gridcraft_core::locale::region)
     }
 
     /// The active choice for the regional-format picker, including a one-launch override.
@@ -739,7 +733,6 @@ impl Session {
     /// Whether an interactive editor uses the region's numeric marks, not the formula dialect.
     pub fn regional_number_entry(&self) -> bool {
         self.system_region.is_some() || self.region_override.is_some() || self.prefs.region != "auto"
->>>>>>> official GridCraft
     }
     /// Sets the region (a tag such as `pt-BR`) and recalculates every open document.
     /// This leaves source formulas, workbook dirty state and PivotTable reports unchanged;
@@ -760,6 +753,7 @@ impl Session {
     /// Applies the effective region to every open document after startup or preference changes.
     /// DATEVALUE and TIMEVALUE recalculate; input commands remain canonical en-US.
     pub fn apply_region(&mut self) {
+        cmd::dex::follow_region(self);
         let region = self.region();
         for doc in &mut self.docs {
             let before = doc.wb.clone();

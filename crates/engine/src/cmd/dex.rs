@@ -104,6 +104,12 @@ fn repeatable(id: &str) -> bool {
     !NEVER.contains(&id) && !NEVER_PREFIX.iter().any(|p| id.starts_with(p))
 }
 
+/// A region chosen by name (File › Options › Regional format, `--region`) sets the computer's
+/// settings aside for typed text too; System brings them back (hook in `Session::apply_region`).
+pub(crate) fn follow_region(s: &Session) {
+    gridcraft_core::locale::follow_system(s.region_override.is_none() && gridcraft_core::region::find(&s.prefs.region).is_none());
+}
+
 /// Called by [`Session::execute`] after every top-level command. `before` is the active
 /// document's (uid, revision) before it ran: a new revision means it made an undo step.
 pub fn after_command(s: &mut Session, id: &str, params: &Json, result: &Result<Json>, before: Option<(u64, u64)>) {

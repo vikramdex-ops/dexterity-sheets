@@ -228,9 +228,16 @@ insert(
 )
 replace(
     "crates/engine/src/lib.rs",
-    "            .unwrap_or_else(|| gridcraft_core::region::find(&self.prefs.region).unwrap_or_else(gridcraft_core::region::default_region))\n",
-    "            // Dexterity Sheets: the computer's regional settings in place of the en-US default (core/src/locale.rs).\n"
-    "            .unwrap_or_else(|| gridcraft_core::locale::saved_or_system(&self.prefs.region))\n",
+    "            .or(self.system_region)\n            .unwrap_or_else(gridcraft_core::region::default_region)\n",
+    "            .or(self.system_region)\n            .unwrap_or_else(gridcraft_core::locale::region)\n",
+)
+# GridCraft's "System or a named region" choice (`auto`, `set_system_region`, Dec 2026) can change
+# while the app runs: the computer's settings step aside for a named region and come back.
+insert(
+    "crates/engine/src/lib.rs",
+    "cmd::dex::follow_region(self);",
+    "    pub fn apply_region(&mut self) {\n",
+    "        cmd::dex::follow_region(self);\n",
 )
 insert(
     "crates/engine/src/lib.rs",
@@ -403,9 +410,9 @@ insert(
     MAIN,
     "regional::apply(",
     "    if let Some(s) = &sample\n",
-    "    // Regional settings (date order and separator, digit grouping) below `--region` and a saved\n"
-    "    // region choice, before any workbook is read.\n"
-    "    regional::apply(&app.session.prefs.region, parsed.region.is_some());\n",
+    "    // Dexterity Sheets: all of the computer's regional settings (dates, grouping, currency) as the\n"
+    "    // System region, below `--region` and a saved choice, before any workbook is read.\n"
+    "    regional::apply(&mut app.session);\n",
     after=False,
 )
 replace(MAIN, '"../../../assets/app-icon/gridcraft-macos-512.png"', '"../../../assets/app-icon/dexterity-sheets-macos-512.png"', required=False)
@@ -710,6 +717,14 @@ replace(
     PARSE,
     "        return Parsed { value: Value::number(n), format: f };\n",
     "        return Parsed { value: Value::number(n), format: dex::format(f, region) };\n",
+)
+# GridCraft respells what a person types for its en-US reader. `parse_input` already reads the
+# computer's own region here, so respelling would convert twice (`1234,5` -> `1234.5` -> text).
+insert(
+    PARSE,
+    "dex::reads_as_typed(region)",
+    "pub fn canonical_typed_input(input: &str, sys: DateSystem, region: &Region) -> Option<String> {\n",
+    "    if dex::reads_as_typed(region) {\n        return None;\n    }\n",
 )
 insert(
     PARSE,

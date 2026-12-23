@@ -22,6 +22,14 @@ pub(crate) fn region_for(en_us: &'static Region) -> &'static Region {
     if *current == *en_us { en_us } else { current }
 }
 
+/// Whether what a person types in `region` needs no respelling for `parse_input`: in the region of
+/// the computer's settings `parse_input` reads that region itself ([`region_for`]). GridCraft's
+/// `canonical_typed_input` respells for an en-US reader, and doing both would turn `1234,5` into
+/// `1234.5` and then, where `.` groups digits, into text.
+pub(crate) fn reads_as_typed(region: &Region) -> bool {
+    super::is_current(region)
+}
+
 /// The currency symbol typed amounts may carry (`$` in en-US, `₹` in en-IN; Excel under en-IN
 /// keeps `$5` as text), also before accounting parentheses (`₹(5)`).
 pub(crate) fn currency_symbol() -> &'static str {

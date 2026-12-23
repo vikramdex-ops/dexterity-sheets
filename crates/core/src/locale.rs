@@ -18,6 +18,7 @@
 //! command line (`DEXSHEETS_LOCALE`) sets another at start-up. Files never depend on it.
 
 use std::cell::Cell;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{LazyLock, RwLock};
 
 use crate::region::Region;
@@ -30,6 +31,7 @@ impl Grouping {
     /// True when a separator goes between two digits with `pos` digits to its right.
     pub fn separator_at(self, pos: usize) -> bool {
         match self {
+            Grouping::None => false,
             Grouping::Thousands => pos > 0 && pos.is_multiple_of(3),
             Grouping::Indian => pos == 3 || (pos > 3 && (pos - 3).is_multiple_of(2)),
         }
@@ -319,6 +321,8 @@ fn keep(l: Locale) -> Settings {
 
 static DEFAULT: LazyLock<Settings> = LazyLock::new(|| keep(Locale::en_us()));
 static CURRENT: RwLock<Option<Settings>> = RwLock::new(None);
+/// A region chosen by name is in effect, not the computer's settings ([`follow_system`]).
+static NAMED_REGION: AtomicBool = AtomicBool::new(false);
 
 thread_local! {
     static SCOPED: Cell<Option<Settings>> = const { Cell::new(None) };
@@ -328,6 +332,14 @@ fn settings() -> Settings {
     if let Ok(Some(s)) = SCOPED.try_with(Cell::get) {
         return s;
     }
+    if NAMED_REGION.load(Ordering::Relaxed) {
+        return *DEFAULT;
+    }
+    process_settings()
+}
+
+/// What [`set_locale`] set, else en-US.
+fn process_settings() -> Settings {
     let current = match CURRENT.read() {
         Ok(g) => *g,
         Err(poisoned) => *poisoned.into_inner(),
@@ -341,7 +353,7 @@ pub fn locale() -> &'static Locale {
 }
 
 /// The region of the locale in effect ([`locale`]): what typed text is read in, and what a
-/// session shows when neither `--region` nor a saved region choice decides. English (United
+/// session shows when no region is chosen by name. English (United
 /// States) by default, GridCraft's own [`EN_US`](crate::region::EN_US).
 pub fn region() -> &'static Region {
     settings().1
@@ -354,22 +366,19 @@ pub fn is_current(r: &Region) -> bool {
     *r == *region()
 }
 
-/// The region a session uses when no `--region` override is set (hook in `Session::region`).
-/// GridCraft's order is the override, then the saved preference, then English (United States).
-/// Dexterity Sheets puts the computer's settings in place of that default: the saved tag decides
-/// only when it is a region other than the default one, which is all GridCraft's preference file
-/// can tell apart (it saves the default as `en-US` too).
-pub fn saved_or_system(saved: &str) -> &'static Region {
-    match crate::region::find(saved) {
-        Some(r) if r.tag != crate::region::default_region().tag => r,
-        _ => region(),
-    }
+/// The region of the settings [`set_locale`] took from the computer, also while a named region
+/// has set them aside ([`follow_system`]): what the desktop app gives the session as its System
+/// region.
+pub fn computer_region() -> &'static Region {
+    process_settings().1
 }
 
-/// Whether a saved region tag is a choice of its own (anything but the default `en-US`), so the
-/// computer's settings stay out ([`saved_or_system`]).
-pub fn is_region_choice(saved: &str) -> bool {
-    crate::region::find(saved).is_some_and(|r| r.tag != crate::region::default_region().tag)
+/// Whether the computer's settings apply (`true`, the start), or a region chosen by name does
+/// (File › Options › Regional format, `--region`). Typed text, `TEXT()` and the built-in formats
+/// then read the en-US way beneath that region, exactly as in official GridCraft, instead of
+/// mixing the computer's settings into it. A [`scoped`] locale is not affected.
+pub fn follow_system(system: bool) {
+    NAMED_REGION.store(!system, Ordering::Relaxed);
 }
 
 /// Sets the process-wide locale. Meant to be called once at start-up: each call keeps its locale

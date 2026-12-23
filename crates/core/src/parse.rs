@@ -98,6 +98,9 @@ pub fn canonical_number_input(input: &str, region: &Region) -> Option<String> {
 /// where the currency isn't `$`), the input comes back as forced text (`'…`): the value is never
 /// guessed in the other convention.
 pub fn canonical_typed_input(input: &str, sys: DateSystem, region: &Region) -> Option<String> {
+    if dex::reads_as_typed(region) {
+        return None;
+    }
     if input.starts_with(['\'', '=']) {
         return None;
     }

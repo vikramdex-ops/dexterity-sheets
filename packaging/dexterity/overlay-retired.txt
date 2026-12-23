@@ -198,3 +198,16 @@ crates/numfmt/src/lib.rs: use parse::{CondOp, DatePart, SecKind, Section, Tok};
 Cargo.toml: # Dexterity Sheets: craft-pdf's `content` feature (on through craft-print on Windows) calls
 Cargo.toml: # `TypedIter::committed`, which only craft-libs' own vendored hayro-syntax has; craft-libs patches
 Cargo.toml: # it in its workspace, which a dependent does not inherit. Same storytold revision as craft-libs.
+
+# GridCraft main after 0.20.0 (75bd528a) has its own "System or a named region" setting: the
+# preference is `auto` until a region is chosen, and the host supplies the System region. The
+# computer's settings are now that System region (apps/gridcraft/src/regional.rs calls
+# `set_system_region`), so `saved_or_system` and the saved-tag check at start-up are gone. An
+# explicit English (United States) choice, which the old preference could not tell from the
+# default, now counts as one. Hooks: `gridcraft_core::locale::region`, `cmd::dex::follow_region`
+# and `dex::reads_as_typed` (reapply_overlay.py rules, check_overlay.py markers).
+crates/engine/src/lib.rs: // Dexterity Sheets: the computer's regional settings in place of the en-US default (core/src/locale.rs).
+crates/engine/src/lib.rs: .unwrap_or_else(|| gridcraft_core::locale::saved_or_system(&self.prefs.region))
+apps/gridcraft/src/main.rs: // Regional settings (date order and separator, digit grouping) below `--region` and a saved
+apps/gridcraft/src/main.rs: // region choice, before any workbook is read.
+apps/gridcraft/src/main.rs: regional::apply(&app.session.prefs.region, parsed.region.is_some());

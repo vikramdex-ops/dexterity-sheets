@@ -685,9 +685,9 @@ fn main() -> eframe::Result<()> {
     if let Some(region) = parsed.region {
         app.session.set_region_override(region);
     }
-    // Regional settings (date order and separator, digit grouping) below `--region` and a saved
-    // region choice, before any workbook is read.
-    regional::apply(&app.session.prefs.region, parsed.region.is_some());
+    // Dexterity Sheets: all of the computer's regional settings (dates, grouping, currency) as the
+    // System region, below `--region` and a saved choice, before any workbook is read.
+    regional::apply(&mut app.session);
     if let Some(s) = &sample
         && let Err(e) = app.session.execute("file.new", json!({"sample": s}))
     {
