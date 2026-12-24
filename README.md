@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <sub><!-- dex:release -->Version <b>1.9.8</b> · 23 December 2026 · based on GridCraft 0.20.0<!-- /dex:release --> · Windows 10 and 11 · no administrator rights needed · updates itself</sub>
+  <sub><!-- dex:release -->Version <b>1.9.9</b> · 24 December 2026 · based on GridCraft 0.20.0<!-- /dex:release --> · Windows 10 and 11 · no administrator rights needed · updates itself</sub>
 </p>
 
 <p align="center">
@@ -108,10 +108,11 @@
 ## What's new
 
 <!-- dex:whatsnew -->
-- More fixes and improvements from official GridCraft (still GridCraft 0.20.0): 2 changes, the newest below. The release notes on GitHub list them all.
-- From GridCraft: Reapply filters after sorting rows
+- Regional format: File › Options › General now has GridCraft's **Regional format** choice. **System** (the default) follows all of your Windows regional settings, as before; a named region, English (United States) included, takes their place for typed text and display at once, and choosing System brings them back without a restart. A region saved by an earlier version has to be chosen once more.
+- More fixes and improvements from official GridCraft (still GridCraft 0.20.0): 1 change, the newest below. The release notes on GitHub list them all.
+- From GridCraft: Follow system number separators in GridCraft
 
-[Everything in 1.9.8](https://github.com/vikramdex-ops/dexterity-sheets/releases/tag/v1.9.8).
+[Everything in 1.9.9](https://github.com/vikramdex-ops/dexterity-sheets/releases/tag/v1.9.9).
 <!-- /dex:whatsnew -->
 
 Dexterity Sheets is built on the open-source [GridCraft](https://github.com/storytold/gridcraft)

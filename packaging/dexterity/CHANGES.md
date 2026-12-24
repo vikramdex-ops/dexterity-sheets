@@ -9,6 +9,8 @@ its newest changes); the release notes on GitHub list every one of them with its
 
 ## Unreleased
 
+## 1.9.9 · 24 December 2026
+
 - Regional format: File › Options › General now has GridCraft's **Regional format** choice. **System** (the default) follows all of your Windows regional settings, as before; a named region, English (United States) included, takes their place for typed text and display at once, and choosing System brings them back without a restart. A region saved by an earlier version has to be chosen once more.
 - More fixes and improvements from official GridCraft (still GridCraft 0.20.0): 1 change, the newest below. The release notes on GitHub list them all.
 - From GridCraft: Follow system number separators in GridCraft
