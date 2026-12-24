@@ -9,6 +9,11 @@ its newest changes); the release notes on GitHub list every one of them with its
 
 ## Unreleased
 
+- More fixes and improvements from official GridCraft (still GridCraft 0.20.0): 3 changes, the newest below. The release notes on GitHub list them all.
+- From GridCraft: Charts: trend.rs passes clippy on Rust 1.101
+- From GridCraft: PDF export: Gujarati and Hindi text is shaped and embedded instead of drawn as boxes
+- From GridCraft: Web: load Indic fonts on demand via served_faces and FontFetcher
+
 ## 1.9.9 · 24 December 2026
 
 - Regional format: File › Options › General now has GridCraft's **Regional format** choice. **System** (the default) follows all of your Windows regional settings, as before; a named region, English (United States) included, takes their place for typed text and display at once, and choosing System brings them back without a restart. A region saved by an earlier version has to be chosen once more.
