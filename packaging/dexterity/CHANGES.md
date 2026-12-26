@@ -9,6 +9,8 @@ its newest changes); the release notes on GitHub list every one of them with its
 
 ## Unreleased
 
+- Opening a large CSV or text file is fast again: since 1.9.6 reading the cells of such a file took several times longer than before.
+
 ## 1.9.12 · 26 December 2026
 
 - More fixes and improvements from official GridCraft (still GridCraft 0.20.0): 2 changes, the newest below. The release notes on GitHub list them all.
