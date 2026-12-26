@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <sub><!-- dex:release -->Version <b>1.9.10</b> · 25 December 2026 · based on GridCraft 0.20.0<!-- /dex:release --> · Windows 10 and 11 · no administrator rights needed · updates itself</sub>
+  <sub><!-- dex:release -->Version <b>1.9.11</b> · 26 December 2026 · based on GridCraft 0.20.0<!-- /dex:release --> · Windows 10 and 11 · no administrator rights needed · updates itself</sub>
 </p>
 
 <p align="center">
@@ -108,12 +108,10 @@
 ## What's new
 
 <!-- dex:whatsnew -->
-- More fixes and improvements from official GridCraft (still GridCraft 0.20.0): 3 changes, the newest below. The release notes on GitHub list them all.
-- From GridCraft: Charts: trend.rs passes clippy on Rust 1.101
-- From GridCraft: PDF export: Gujarati and Hindi text is shaped and embedded instead of drawn as boxes
-- From GridCraft: Web: load Indic fonts on demand via served_faces and FontFetcher
+- More fixes and improvements from official GridCraft (still GridCraft 0.20.0): 2 changes, the newest below. The release notes on GitHub list them all.
+- From GridCraft: i18n: labels GridCraft's catalogs lack come from craft-i18n
 
-[Everything in 1.9.10](https://github.com/vikramdex-ops/dexterity-sheets/releases/tag/v1.9.10).
+[Everything in 1.9.11](https://github.com/vikramdex-ops/dexterity-sheets/releases/tag/v1.9.11).
 <!-- /dex:whatsnew -->
 
 Dexterity Sheets is built on the open-source [GridCraft](https://github.com/storytold/gridcraft)
