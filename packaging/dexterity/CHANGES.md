@@ -9,6 +9,16 @@ its newest changes); the release notes on GitHub list every one of them with its
 
 ## Unreleased
 
+- More fixes and improvements from official GridCraft (still GridCraft 0.20.0): 11 changes, the newest below. The release notes on GitHub list them all.
+- From GridCraft: Parts 1 and 2 were already in this head, so I changed code for part 3 an
+- From GridCraft: Two of the four requested changes were already in this head, so I only c
+- From GridCraft: AMORDEGRC: round the last charge and stop the salvage ending below salvage
+- From GridCraft: AMORDEGRC: charge nothing in the final periods once the book is below salvage
+- From GridCraft: AMORDEGRC: stop the final charge once depreciation passes salvage
+- From GridCraft: AMORDEGRC: charge the whole remaining book value in the last period
+- From GridCraft: Address review: AMORDEGRC returns 0 past the last scheduled period
+- From GridCraft: AMORDEGRC stops at the end of the asset life
+
 ## 1.9.12 · 26 December 2026
 
 - More fixes and improvements from official GridCraft (still GridCraft 0.20.0): 2 changes, the newest below. The release notes on GitHub list them all.
