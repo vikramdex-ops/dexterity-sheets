@@ -19,7 +19,7 @@ use crate::region::{DateOrder, Grouping, Region};
 /// which is GridCraft's `en_us` itself unless the settings say otherwise.
 pub(crate) fn region_for(en_us: &'static Region) -> &'static Region {
     let current = super::region();
-    if *current == *en_us { en_us } else { current }
+    if std::ptr::eq(current, en_us) || *current == *en_us { en_us } else { current }
 }
 
 /// Whether what a person types in `region` needs no respelling for `parse_input`: in the region of
@@ -103,6 +103,33 @@ fn year_part(s: &str) -> Option<i64> {
     }
 }
 
+/// Whether `word` could be a month name in `r`: its first letters (up to three, any case) start
+/// one. [`Region::month_from_name`] needs at least that, but builds lower-case copies of every
+/// name for each word it is asked about; opening a text file asks for millions (`P-12`).
+fn may_be_month(word: &str, r: &Region) -> bool {
+    let stem = word.trim().trim_end_matches('.');
+    let ascii = if stem.is_ascii() { stem.as_bytes().get(..stem.len().min(3)) } else { None };
+    let starts = |name: &&'static str| {
+        if let Some(letters) = ascii {
+            return name.as_bytes().get(..letters.len()).is_some_and(|n| n.eq_ignore_ascii_case(letters));
+        }
+        let mut name = name.chars().flat_map(char::to_lowercase);
+        stem.chars().flat_map(char::to_lowercase).take(3).all(|c| name.next() == Some(c))
+    };
+    !stem.is_empty() && r.months.iter().chain(&r.months_abbr).chain(r.months_genitive.iter().flatten()).any(starts)
+}
+
+/// [`Region::month_from_name`], asked only about words that could be one.
+fn month_from_name(word: &str, r: &Region) -> Option<u32> {
+    if may_be_month(word, r) { r.month_from_name(word) } else { None }
+}
+
+/// Whether any word of `t`, however these rules and GridCraft's reader split it, could be a month
+/// name. Text with letters and no month name is a date to neither.
+fn names_a_month(t: &str, r: &Region) -> bool {
+    t.split(['/', '-', '.', ' ', ',', r.date_sep]).any(|w| may_be_month(w, r))
+}
+
 /// GridCraft's check that a year, month and day make a date (`parse.rs`'s `valid_ymd`).
 pub(crate) type ValidYmd = fn(DateSystem, i64, i64, i64) -> Option<f64>;
 
@@ -125,6 +152,11 @@ pub(crate) fn date(t: &str, sys: DateSystem, r: &Region, valid_ymd: ValidYmd) ->
         return None;
     }
     let t = t.trim().trim_end_matches(',');
+    let alphabetic = t.chars().any(char::is_alphabetic);
+    // Most text in a file (`P-12`, `IFC`) is settled here, before anything is split or copied.
+    if alphabetic && !r.date_sep.is_alphabetic() && !names_a_month(t, r) {
+        return Some(None);
+    }
     if let Some(found) = dexterity_date(t, sys, r, valid_ymd) {
         return Some(Some(found));
     }
@@ -134,17 +166,16 @@ pub(crate) fn date(t: &str, sys: DateSystem, r: &Region, valid_ymd: ValidYmd) ->
     let is_sep = |c: char| c == '/' || c == '-' || c == r.date_sep;
     let parts: Vec<&str> = t.split(is_sep).map(str::trim).collect();
     let owned_parts = matches!(parts.len(), 2 | 3)
-        && parts.iter().all(|p| !p.is_empty() && (p.bytes().all(|b| b.is_ascii_digit()) || r.month_from_name(p).is_some()));
+        && parts.iter().all(|p| !p.is_empty() && (p.bytes().all(|b| b.is_ascii_digit()) || month_from_name(p, r).is_some()));
     let words: Vec<&str> = t.split([' ', ',']).filter(|w| !w.is_empty()).collect();
-    let month_first = r.date_order == DateOrder::Dmy && words.len() == 3 && words.first().is_some_and(|w| r.month_from_name(w).is_some());
-    let alphabetic = t.chars().any(char::is_alphabetic);
+    let month_first = r.date_order == DateOrder::Dmy && words.len() == 3 && words.first().is_some_and(|w| month_from_name(w, r).is_some());
     if owned_parts || month_first || !alphabetic { Some(None) } else { None }
 }
 
 /// The rules of [`date`]: the date, or `None`.
 fn dexterity_date(t: &str, sys: DateSystem, r: &Region, valid_ymd: ValidYmd) -> Option<(f64, &'static str)> {
     let num2 = |s: &str| digits_part(s, 2);
-    let month_from_name = |s: &str| r.month_from_name(s.trim());
+    let month_from_name = |s: &str| month_from_name(s, r);
     let is_sep = |c: char| c == '/' || c == '-' || c == r.date_sep;
     let parts: Vec<&str> = t.split(is_sep).collect();
     if let [a, b, c] = parts.as_slice() {
@@ -212,4 +243,26 @@ fn dexterity_date(t: &str, sys: DateSystem, r: &Region, valid_ymd: ValidYmd) -> 
         }
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The quick check never turns away a word GridCraft's reader takes as a month: every name of
+    /// every region, whole, shortened, in capitals and with a period.
+    #[test]
+    fn the_quick_month_check_misses_no_month() {
+        for r in crate::region::all() {
+            for name in r.months.iter().chain(&r.months_abbr).chain(r.months_genitive.iter().flatten()) {
+                for len in 1..=name.chars().count() {
+                    assert!(names_a_month(&format!("4 {name}, 2026"), r) && names_a_month(&format!("4-{name}-2026"), r), "{} {name}", r.tag);
+                    let short: String = name.chars().take(len).collect();
+                    for word in [short.clone(), short.to_uppercase(), format!("{short}."), format!(" {short} ")] {
+                        assert_eq!(month_from_name(&word, r), r.month_from_name(&word), "{} {word:?}", r.tag);
+                    }
+                }
+            }
+        }
+    }
 }

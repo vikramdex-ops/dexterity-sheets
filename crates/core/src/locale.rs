@@ -363,7 +363,9 @@ pub fn region() -> &'static Region {
 /// Dexterity rules for typed dates, the locale's format codes and the `/` date separator apply.
 /// A region chosen by tag (`--region`, a saved choice) behaves as official GridCraft's.
 pub fn is_current(r: &Region) -> bool {
-    *r == *region()
+    let current = region();
+    // The same static region nearly always; comparing every field for each cell of a file is slow.
+    std::ptr::eq(r, current) || *r == *current
 }
 
 /// The region of the settings [`set_locale`] took from the computer, also while a named region
