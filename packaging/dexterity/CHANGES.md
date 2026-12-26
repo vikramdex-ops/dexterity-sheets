@@ -9,6 +9,8 @@ its newest changes); the release notes on GitHub list every one of them with its
 
 ## Unreleased
 
+## 1.9.13 · 26 December 2026
+
 - More fixes and improvements from official GridCraft (still GridCraft 0.20.0): 11 changes, the newest below. The release notes on GitHub list them all.
 - From GridCraft: Parts 1 and 2 were already in this head, so I changed code for part 3 an
 - From GridCraft: Two of the four requested changes were already in this head, so I only c
