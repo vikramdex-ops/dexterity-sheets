@@ -9,6 +9,8 @@ its newest changes); the release notes on GitHub list every one of them with its
 
 ## Unreleased
 
+## 1.9.14 · 27 December 2026
+
 - More fixes and improvements from official GridCraft (still GridCraft 0.20.0): 1 change, the newest below. The release notes on GitHub list them all.
 - From GridCraft: fix(windows): a window that can't start says why instead of the app exiting silently
 

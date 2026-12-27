@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <sub><!-- dex:release -->Version <b>1.9.13</b> · 26 December 2026 · based on GridCraft 0.20.0<!-- /dex:release --> · Windows 10 and 11 · no administrator rights needed · updates itself</sub>
+  <sub><!-- dex:release -->Version <b>1.9.14</b> · 27 December 2026 · based on GridCraft 0.20.0<!-- /dex:release --> · Windows 10 and 11 · no administrator rights needed · updates itself</sub>
 </p>
 
 <p align="center">
@@ -108,14 +108,10 @@
 ## What's new
 
 <!-- dex:whatsnew -->
-- More fixes and improvements from official GridCraft (still GridCraft 0.20.0): 11 changes, the newest below. The release notes on GitHub list them all.
-- From GridCraft: Parts 1 and 2 were already in this head, so I changed code for part 3 an
-- From GridCraft: Two of the four requested changes were already in this head, so I only c
-- From GridCraft: AMORDEGRC: round the last charge and stop the salvage ending below salvage
-- From GridCraft: AMORDEGRC: charge nothing in the final periods once the book is below salvage
-- From GridCraft: AMORDEGRC: stop the final charge once depreciation passes salvage
+- More fixes and improvements from official GridCraft (still GridCraft 0.20.0): 1 change, the newest below. The release notes on GitHub list them all.
+- From GridCraft: fix(windows): a window that can't start says why instead of the app exiting silently
 
-[Everything in 1.9.13](https://github.com/vikramdex-ops/dexterity-sheets/releases/tag/v1.9.13) and 3 more.
+[Everything in 1.9.14](https://github.com/vikramdex-ops/dexterity-sheets/releases/tag/v1.9.14).
 <!-- /dex:whatsnew -->
 
 Dexterity Sheets is built on the open-source [GridCraft](https://github.com/storytold/gridcraft)
