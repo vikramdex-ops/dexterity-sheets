@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <sub><!-- dex:release -->Version <b>1.9.14</b> · 27 December 2026 · based on GridCraft 0.20.0<!-- /dex:release --> · Windows 10 and 11 · no administrator rights needed · updates itself</sub>
+  <sub><!-- dex:release -->Version <b>1.9.15</b> · 28 December 2026 · based on GridCraft 0.20.0<!-- /dex:release --> · Windows 10 and 11 · no administrator rights needed · updates itself</sub>
 </p>
 
 <p align="center">
@@ -109,9 +109,8 @@
 
 <!-- dex:whatsnew -->
 - More fixes and improvements from official GridCraft (still GridCraft 0.20.0): 1 change, the newest below. The release notes on GitHub list them all.
-- From GridCraft: fix(windows): a window that can't start says why instead of the app exiting silently
 
-[Everything in 1.9.14](https://github.com/vikramdex-ops/dexterity-sheets/releases/tag/v1.9.14).
+[Everything in 1.9.15](https://github.com/vikramdex-ops/dexterity-sheets/releases/tag/v1.9.15).
 <!-- /dex:whatsnew -->
 
 Dexterity Sheets is built on the open-source [GridCraft](https://github.com/storytold/gridcraft)
