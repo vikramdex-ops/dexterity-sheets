@@ -9,6 +9,9 @@ its newest changes); the release notes on GitHub list every one of them with its
 
 ## Unreleased
 
+- More fixes and improvements from official GridCraft (still GridCraft 0.20.0): 3 changes, the newest below. The release notes on GitHub list them all.
+- From GridCraft: Set up the ArtCraft package repository from the .deb and .rpm
+
 ## 1.9.16 · 28 December 2026
 
 - More fixes and improvements from official GridCraft (still GridCraft 0.20.0): 1 change, the newest below. The release notes on GitHub list them all.
