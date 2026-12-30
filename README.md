@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <sub><!-- dex:release -->Version <b>1.9.17</b> · 29 December 2026 · based on GridCraft 0.20.0<!-- /dex:release --> · Windows 10 and 11 · no administrator rights needed · updates itself</sub>
+  <sub><!-- dex:release -->Version <b>1.9.18</b> · 30 December 2026 · based on GridCraft 0.20.0<!-- /dex:release --> · Windows 10 and 11 · no administrator rights needed · updates itself</sub>
 </p>
 
 <p align="center">
@@ -108,10 +108,9 @@
 ## What's new
 
 <!-- dex:whatsnew -->
-- More fixes and improvements from official GridCraft (still GridCraft 0.20.0): 3 changes, the newest below. The release notes on GitHub list them all.
-- From GridCraft: Set up the ArtCraft package repository from the .deb and .rpm
+- More fixes and improvements from official GridCraft (still GridCraft 0.20.0): 1 change, the newest below. The release notes on GitHub list them all.
 
-[Everything in 1.9.17](https://github.com/vikramdex-ops/dexterity-sheets/releases/tag/v1.9.17).
+[Everything in 1.9.18](https://github.com/vikramdex-ops/dexterity-sheets/releases/tag/v1.9.18).
 <!-- /dex:whatsnew -->
 
 Dexterity Sheets is built on the open-source [GridCraft](https://github.com/storytold/gridcraft)
