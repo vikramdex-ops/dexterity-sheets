@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <sub><!-- dex:release -->Version <b>1.9.20</b> · 31 December 2026 · based on GridCraft 0.20.0<!-- /dex:release --> · Windows 10 and 11 · no administrator rights needed · updates itself</sub>
+  <sub><!-- dex:release -->Version <b>1.9.21</b> · 31 December 2026 · based on GridCraft 0.20.0<!-- /dex:release --> · Windows 10 and 11 · no administrator rights needed · updates itself</sub>
 </p>
 
 <p align="center">
@@ -108,11 +108,10 @@
 ## What's new
 
 <!-- dex:whatsnew -->
-- More fixes and improvements from official GridCraft (still GridCraft 0.20.0): 2 changes, the newest below. The release notes on GitHub list them all.
-- From GridCraft: fix(cli): require both headless MCP roots
-- From GridCraft: Security: lifted statistical, cash-flow and forecast functions count their array rereads against the work budget
+- More fixes and improvements from official GridCraft (still GridCraft 0.20.0): 1 change, the newest below. The release notes on GitHub list them all.
+- From GridCraft: Keep GridCraft controls compact and consistent across dialogs and the ribbon
 
-[Everything in 1.9.20](https://github.com/vikramdex-ops/dexterity-sheets/releases/tag/v1.9.20).
+[Everything in 1.9.21](https://github.com/vikramdex-ops/dexterity-sheets/releases/tag/v1.9.21).
 <!-- /dex:whatsnew -->
 
 Dexterity Sheets is built on the open-source [GridCraft](https://github.com/storytold/gridcraft)
