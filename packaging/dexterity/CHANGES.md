@@ -9,6 +9,10 @@ its newest changes); the release notes on GitHub list every one of them with its
 
 ## Unreleased
 
+- More fixes and improvements from official GridCraft (still GridCraft 0.20.0): 2 changes, the newest below. The release notes on GitHub list them all.
+- From GridCraft: fix(cli): require both headless MCP roots
+- From GridCraft: Security: lifted statistical, cash-flow and forecast functions count their array rereads against the work budget
+
 ## 1.9.19 · 30 December 2026
 
 - More fixes and improvements from official GridCraft (still GridCraft 0.20.0): 1 change, the newest below. The release notes on GitHub list them all.
