@@ -300,6 +300,17 @@ replace(
     "                    crate::dex_ui::result_view(app, ui, &d.name, &r.unwrap_or(Json::Null));\n",
     required=False,
 )
+# GridCraft main after 0.20.0 (shared Craft controls, #5982) shows the raw result as selectable text.
+replace(
+    f"{UI}/dialogs/show.rs",
+    "                    let pretty = serde_json::to_string_pretty(&r.unwrap_or(Json::Null)).unwrap_or_default();\n"
+    "                    egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {\n"
+    "                        crate::controls::selectable_mono(ui, &pretty);\n"
+    "                    });\n",
+    "                    // Dexterity Sheets: readable tables and cell links instead of the raw result.\n"
+    "                    crate::dex_ui::result_view(app, ui, &d.name, &r.unwrap_or(Json::Null));\n",
+    required=False,
+)
 insert(
     f"{UI}/app/commands.rs",
     "crate::dex_ui::dialog_alias(name)",
@@ -396,10 +407,21 @@ insert(
 # Help › About names Dexterity Sheets' own version (packaging/dexterity/VERSION). Upstream's line
 # reads the build channel's version since GridCraft 0.19 (`crate::channel::version()`).
 replace(f"{UI}/dialogs/about.rs", 'ui.label(format!("Version {}", crate::channel::version()));', 'ui.label(format!("Version {}", gridcraft_collab::APP_VERSION.trim()));', required=False)
+# Since the shared Craft controls (#5982, after 0.20.0) the version is a label a person can select.
+replace(
+    f"{UI}/dialogs/about.rs",
+    'ui.add(egui::Label::new(format!("Version {}", crate::channel::version())).selectable(true));',
+    'ui.add(egui::Label::new(format!("Version {}", gridcraft_collab::APP_VERSION.trim())).selectable(true));',
+    required=False,
+)
+VERSION_LINES = (
+    '            ui.add(egui::Label::new(format!("Version {}", gridcraft_collab::APP_VERSION.trim())).selectable(true));\n',
+    '            ui.label(format!("Version {}", gridcraft_collab::APP_VERSION.trim()));\n',
+)
 insert(
     f"{UI}/dialogs/about.rs",
     "dex_ui::releases::about_details(",
-    '            ui.label(format!("Version {}", gridcraft_collab::APP_VERSION.trim()));\n',
+    next((l for l in VERSION_LINES if l in read(f"{UI}/dialogs/about.rs")), VERSION_LINES[0]),
     "            crate::dex_ui::releases::about_details(ui);\n",
 )
 MAIN = "apps/gridcraft/src/main.rs"
@@ -898,10 +920,22 @@ replace(
             ui.label("Based on GridCraft by the ArtCraft team (MIT/Apache-2.0).");""",
     required=False,
 )
+replace(
+    about,
+    """            ui.caption("A clean-room, open-source, Rust-native spreadsheet. Part of ArtCraft.");
+            ui.web_link("getartcraft.com/apps/gridcraft", "https://getartcraft.com/apps/gridcraft");
+            ui.web_link("Join the ArtCraft Discord", "https://discord.gg/artcraft");""",
+    """            ui.label("Internal spreadsheet of Dexterity Design Services Pvt. Ltd.");
+            ui.add_space(4.0);
+            // Attribution required by the upstream licence (MIT OR Apache-2.0): keep it.
+            ui.label("Based on GridCraft by the ArtCraft team (MIT/Apache-2.0).");""",
+    required=False,
+)
 replace(about, 'ui.label(format!("Version {}", env!("CARGO_PKG_VERSION")));', 'ui.label(format!("Version {}", gridcraft_collab::APP_VERSION.trim()));', required=False)
 
 # ---- Contributors: names as plain text (an internal LAN tool opens no websites) ---------------
 replace(f"{UI}/credits.rs", 'ui.hyperlink_to(c.name(v.names), format!("https://github.com/{}", c.login))', "ui.label(c.name(v.names))", required=False)
+replace(f"{UI}/credits.rs", 'ui.web_link(c.name(v.names), format!("https://github.com/{}", c.login))', "ui.label(c.name(v.names))", required=False)
 
 # ---- Check for Updates goes to the office server ----------------------------------------------
 for p in glob.glob(os.path.join(ROOT, UI, "ribbon", "*.rs")) + [os.path.join(ROOT, UI, "ribbon.rs")]:

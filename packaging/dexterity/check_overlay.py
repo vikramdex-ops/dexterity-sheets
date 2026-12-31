@@ -130,6 +130,7 @@ HOOKS = [
     ("apps/gridcraft/src/main.rs", "gridcraft_ui_egui::dex_ui::recovery::clean_exit(&mut self.", "a normal exit removes the crash-recovery copies"),
     ("apps/gridcraft/src/main.rs", "gridcraft_ui_egui::dex_ui::enable_desktop();", "crash recovery, links and notifications run in the desktop app only (never in tests)"),
     ("crates/ui-egui/src/{dialogs.rs,dialogs/*.rs}", "crate::dex_ui::releases::about_details(ui);", "About shows the build, update channel and repository"),
+    ("crates/ui-egui/src/{dialogs.rs,dialogs/*.rs}", "gridcraft_collab::APP_VERSION.trim()", "About shows Dexterity Sheets' own version"),
     ("crates/ui-egui/src/{lib.rs,app.rs,app/*.rs}", "crate::dex_ui::share::open_link(self, path)", "dexterity:// links open shared spreadsheets"),
     ("crates/ui-egui/src/{ribbon.rs,ribbon/*.rs}", "crate::dex_ui::tools::auditing_buttons(app, ui)", "Formulas: Diagnostics and Explain Error"),
     ("crates/ui-egui/src/{ribbon.rs,ribbon/*.rs}", "crate::dex_ui::tools::review_buttons(app, ui);", "Review: Compare Files and Quality Check"),
@@ -146,6 +147,7 @@ HOOKS = [
 FORBIDDEN = [
     ("packaging/windows/package.ps1", "check-install-policy.ps1') -MsiPath", "GridCraft's install-identity check (fails on our installer)"),
     ("crates/ui-egui/src/credits.rs", "ui.hyperlink_to(c.name(", "contributor names as web links (an internal LAN tool opens no websites; reapply_overlay.py makes them plain text)"),
+    ("crates/ui-egui/src/credits.rs", "ui.web_link(c.name(", "contributor names as web links (an internal LAN tool opens no websites; reapply_overlay.py makes them plain text)"),
     # Our executable is DexteritySheets.exe: gridcraft.exe in these stops the installer build after
     # its 30-minute compile (1.7.8). reapply_overlay.py (EXE_NAMED) renames it on every sync.
     *[(p, "gridcraft.exe", "upstream's executable name (ours is DexteritySheets.exe)") for p in ("packaging/windows/package.ps1", "packaging/windows/gridcraft.wxs", "packaging/windows/test-desktop-shortcut.ps1")],

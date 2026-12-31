@@ -262,13 +262,7 @@ pub fn contributors_ui(ui: &mut egui::Ui) {
                     if i > 0 {
                         ui.caption(RichText::new("·").weak());
                     }
-<<<<<<< Dexterity Sheets
                     ui.label(c.name(v.names)).on_hover_text(c.summary());
-||||||| before
-                    ui.hyperlink_to(c.name(v.names), format!("https://github.com/{}", c.login)).on_hover_text(c.summary());
-=======
-                    ui.web_link(c.name(v.names), format!("https://github.com/{}", c.login)).on_hover_text(c.summary());
->>>>>>> official GridCraft
                 }
             });
         });
@@ -412,14 +406,7 @@ fn table(ui: &mut egui::Ui, list: &[&Contributor], v: &mut View) {
             for (c, cells) in list.iter().zip(rows) {
                 body.row(h, |mut row| {
                     row.col(|ui| {
-<<<<<<< Dexterity Sheets
                         aligned(ui, false, |ui| ui.label(c.name(v.names))).on_hover_text(c.summary());
-||||||| before
-                        aligned(ui, false, |ui| ui.hyperlink_to(c.name(v.names), format!("https://github.com/{}", c.login)))
-                            .on_hover_text(c.summary());
-=======
-                        aligned(ui, false, |ui| ui.web_link(c.name(v.names), format!("https://github.com/{}", c.login))).on_hover_text(c.summary());
->>>>>>> official GridCraft
                     });
                     for text in cells {
                         row.col(|ui| {

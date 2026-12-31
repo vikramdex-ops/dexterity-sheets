@@ -519,17 +519,9 @@ pub fn macros_dialog(app: &mut SheetApp, ui: &mut Ui, d: &mut Dialog, open: &mut
     ui.add(egui::Label::new(egui::RichText::new(if desc.is_empty() { " ".to_string() } else { desc }).color(t.text_dim)).selectable(true));
     if vba {
         ui.add_space(6.0);
-<<<<<<< Dexterity Sheets
-        ui.label(
+        ui.caption(
             egui::RichText::new("This workbook also has a VBA project. Dexterity Sheets keeps it when you save but does not run it.")
                 .color(t.text_dim),
-||||||| before
-        ui.label(
-            egui::RichText::new("This workbook also has a VBA project. GridCraft keeps it when you save but does not run it.").color(t.text_dim),
-=======
-        ui.caption(
-            egui::RichText::new("This workbook also has a VBA project. GridCraft keeps it when you save but does not run it.").color(t.text_dim),
->>>>>>> official GridCraft
         );
     }
     d.values.insert("name".into(), json!(name));

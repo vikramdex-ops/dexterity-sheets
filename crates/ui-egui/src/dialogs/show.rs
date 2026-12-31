@@ -530,13 +530,7 @@ pub fn show(app: &mut SheetApp, ctx: &egui::Context) {
                 "formatControl" => crate::control_ui::format_dialog(app, ui, &mut d, &mut open),
                 "controlQuestion" => crate::control_ui::question_dialog(app, ui, &mut d, &mut open),
                 "agents" => {
-<<<<<<< Dexterity Sheets
-                    ui.label("Dexterity Sheets is fully drivable by agents. Every menu item, button and gesture is a command:");
-||||||| before
-                    ui.label("GridCraft is fully drivable by agents. Every menu item, button and gesture is a command:");
-=======
-                    ui.caption("GridCraft is fully drivable by agents. Every menu item, button and gesture is a command:");
->>>>>>> official GridCraft
+                    ui.caption("Dexterity Sheets is fully drivable by agents. Every menu item, button and gesture is a command:");
                     ui.add_space(4.0);
                     crate::controls::selectable_mono(
                         ui,
@@ -555,19 +549,8 @@ pub fn show(app: &mut SheetApp, ctx: &egui::Context) {
                     } else {
                         d.result.clone()
                     };
-<<<<<<< Dexterity Sheets
                     // Dexterity Sheets: readable tables and cell links instead of the raw result.
                     crate::dex_ui::result_view(app, ui, &d.name, &r.unwrap_or(Json::Null));
-||||||| before
-                    egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
-                        ui.monospace(serde_json::to_string_pretty(&r.unwrap_or(Json::Null)).unwrap_or_default());
-                    });
-=======
-                    let pretty = serde_json::to_string_pretty(&r.unwrap_or(Json::Null)).unwrap_or_default();
-                    egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
-                        crate::controls::selectable_mono(ui, &pretty);
-                    });
->>>>>>> official GridCraft
                 }
                 "insertPicture" => {
                     // A private inbox dies with this dialog; late browser results

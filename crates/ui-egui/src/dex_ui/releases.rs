@@ -480,6 +480,7 @@ pub fn help_buttons(app: &mut SheetApp, ui: &mut egui::Ui) {
 
 /// Help › About: build, update channel and repository, beside the version line.
 pub fn about_details(ui: &mut egui::Ui) {
+    use crate::controls::EditorUi as _;
     let channel = load_prefs().channel;
     let (rect, _) = ui.allocate_exact_size(vec2(56.0, 56.0), egui::Sense::hover());
     paint_logo(ui.painter(), rect);
@@ -491,7 +492,7 @@ pub fn about_details(ui: &mut egui::Ui) {
         ui.label(if channel == "testing" { "Testing" } else { "Stable" });
         ui.end_row();
         ui.label("Repository");
-        ui.hyperlink_to(REPOSITORY, format!("https://github.com/{REPOSITORY}"));
+        ui.web_link(REPOSITORY, format!("https://github.com/{REPOSITORY}"));
         ui.end_row();
     });
 }
