@@ -1,0 +1,43 @@
+{
+  "upstream": "d57f5d50406fccf47dc839034feb0bed576d4d48",
+  "previous": "5b4f12c124b5f926ea4fdb6708f13f50ec67d0be",
+  "main": "90b4d034befcd73fec63e4c31f5c96d767b999b8",
+  "subject": "Merge pull request #5982 from dylanmtaylor/feat/shared-craft-controls",
+  "reapplied": [
+    "crates/ui-egui/src/backstage.rs",
+    "crates/ui-egui/src/credits.rs",
+    "crates/ui-egui/src/dialogs/about.rs",
+    "crates/ui-egui/src/dialogs/show.rs",
+    "crates/ui-egui/src/macro_ui.rs",
+    "crates/ui-egui/src/panes.rs",
+    "crates/ui-egui/src/ribbon/title_bar.rs"
+  ],
+  "regenerate": [],
+  "unresolved": [
+    "REAPPLY: crates/ui-egui/src/dialogs/about.rs: anchor not found for [dex_ui::releases::about_details(]: '            ui.label(format!(\"Version {}\", gridcraft_collab::APP_VERSI'",
+    "UU crates/ui-egui/src/credits.rs (Dexterity lines in a conflicting hunk: 2)",
+    "UU crates/ui-egui/src/dialogs/about.rs (Dexterity lines in a conflicting hunk: 5)",
+    "UU crates/ui-egui/src/dialogs/show.rs (Dexterity lines in a conflicting hunk: 1)",
+    "UU crates/ui-egui/src/macro_ui.rs (Dexterity lines in a conflicting hunk: 2)"
+  ],
+  "details": {
+    "crates/ui-egui/src/credits.rs": [
+      "missing: aligned(ui, false, |ui| ui.label(c.name(v.names))).on_hover_text(c.summary());",
+      "missing: ui.label(c.name(v.names)).on_hover_text(c.summary());"
+    ],
+    "crates/ui-egui/src/dialogs/about.rs": [
+      "missing: crate::dex_ui::releases::about_details(ui);",
+      "missing: ui.add_space(4.0);",
+      "missing: ui.label(\"Based on GridCraft by the ArtCraft team (MIT/Apache-2.0).\");",
+      "missing: ui.label(\"Internal spreadsheet of Dexterity Design Services Pvt. Ltd.\");",
+      "missing: ui.label(format!(\"Version {}\", gridcraft_collab::APP_VERSION.trim()));"
+    ],
+    "crates/ui-egui/src/dialogs/show.rs": [
+      "missing: crate::dex_ui::result_view(app, ui, &d.name, &r.unwrap_or(Json::Null));"
+    ],
+    "crates/ui-egui/src/macro_ui.rs": [
+      "missing: .color(t.text_dim),",
+      "missing: egui::RichText::new(\"This workbook also has a VBA project. Dexterity Sheets keeps it when you save but does not run it.\")"
+    ]
+  }
+}
