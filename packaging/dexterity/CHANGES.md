@@ -9,6 +9,9 @@ its newest changes); the release notes on GitHub list every one of them with its
 
 ## Unreleased
 
+- More fixes and improvements from official GridCraft (still GridCraft 0.20.0): 1 change, the newest below. The release notes on GitHub list them all.
+- From GridCraft: Keep GridCraft controls compact and consistent across dialogs and the ribbon
+
 ## 1.9.20 · 31 December 2026
 
 - More fixes and improvements from official GridCraft (still GridCraft 0.20.0): 2 changes, the newest below. The release notes on GitHub list them all.
